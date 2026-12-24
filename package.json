@@ -1,0 +1,54 @@
+{
+  "name": "ndze-box-launcher",
+  "version": "2.0.0",
+  "author": "NDZE Box",
+  "description": "NDZE Box Launcher — Minecraft 1.21.4 Fabric + FPS Pack + Auto-Connect mc.ndze.com",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test:core": "node test-core.js",
+    "build:win": "electron-builder --win nsis --x64"
+  },
+  "build": {
+    "appId": "com.ndze.boxlauncher",
+    "productName": "NDZE Box Launcher",
+    "compression": "normal",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "core/**/*",
+      "renderer/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "signAndEditExecutable": false,
+      "icon": "assets/icon.png",
+      "artifactName": "NDZE-Box-Launcher-Setup-${version}.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NDZE Box Launcher",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "installerLanguages": ["ru_RU", "en_US"],
+      "language": "1049"
+    }
+  },
+  "devDependencies": {
+    "electron": "^35.2.0",
+    "electron-builder": "^25.1.8"
+  }
+}
