@@ -6,7 +6,9 @@ const { spawn } = require('child_process');
 
 const GITHUB_OWNER = 'Cobra2402';
 const GITHUB_REPO = 'ndze-box-launcher';
-const LATEST_RELEASE_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+const LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+const LATEST_RELEASE_WEB = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+const NEWS_RAW_URL = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/main/news.json`;
 
 function compareSemver(a, b) {
   const pa = String(a || '0.0.0').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
@@ -22,10 +24,10 @@ function fetchJson(url) {
   return new Promise((resolve, reject) => {
     const req = https.get(url, {
       headers: {
-        'User-Agent': 'NDZE-Box-Launcher-Updater/2.0',
+        'User-Agent': 'NDZE-Box-Launcher-Updater/2.3',
         'Accept': 'application/vnd.github+json'
       },
-      timeout: 15000
+      timeout: 12000
     }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
@@ -33,7 +35,7 @@ function fetchJson(url) {
       }
       if (res.statusCode !== 200) {
         res.resume();
-        return reject(new Error(`GitHub API HTTP ${res.statusCode}`));
+        return reject(new Error(`HTTP ${res.statusCode}`));
       }
       let data = '';
       res.setEncoding('utf8');
@@ -44,49 +46,104 @@ function fetchJson(url) {
       });
     });
     req.on('error', reject);
-    req.on('timeout', () => { req.destroy(); reject(new Error('GitHub API timeout')); });
+    req.on('timeout', () => { req.destroy(); reject(new Error('timeout')); });
+  });
+}
+
+// Zero-rate-limit check via GitHub Web /releases/latest 302 redirect!
+function checkViaWebRedirect() {
+  return new Promise((resolve, reject) => {
+    const req = https.request(LATEST_RELEASE_WEB, {
+      method: 'HEAD',
+      headers: { 'User-Agent': 'NDZE-Box-Launcher-Updater/2.3' },
+      timeout: 10000
+    }, (res) => {
+      res.resume();
+      const loc = res.headers.location || '';
+      const match = loc.match(/\/releases\/tag\/v?([0-9]+\.[0-9]+\.[0-9]+)/i);
+      if (!match) return reject(new Error('No release tag in redirect'));
+      const ver = match[1];
+      const tag = `v${ver}`;
+      const assetName = `NDZE-Box-Launcher-Setup-${ver}.exe`;
+      resolve({
+        latestVersion: ver,
+        releaseName: `NDZE Box Launcher ${tag}`,
+        htmlUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/${tag}`,
+        assetName,
+        downloadUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/${tag}/${assetName}`
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => { req.destroy(); reject(new Error('redirect timeout')); });
+    req.end();
   });
 }
 
 async function checkForUpdates(currentVersion) {
+  // 1. Try zero-rate-limit web redirect first (never hits 60/hr API 403!)
   try {
-    const release = await fetchJson(LATEST_RELEASE_URL);
-    const latestVersion = String(release.tag_name || '').replace(/^v/i, '');
-    const exeAsset = (release.assets || []).find(a =>
-      a.name && a.name.toLowerCase().endsWith('.exe')
-    );
-
-    const hasUpdate = latestVersion && compareSemver(latestVersion, currentVersion) > 0 && Boolean(exeAsset);
+    const info = await checkViaWebRedirect();
+    const hasUpdate = compareSemver(info.latestVersion, currentVersion) > 0;
     return {
       ok: true,
       hasUpdate,
       currentVersion,
-      latestVersion: latestVersion || currentVersion,
-      releaseName: release.name || `v${latestVersion}`,
-      notes: (release.body || '').slice(0, 600),
-      htmlUrl: release.html_url || `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases`,
-      assetName: exeAsset ? exeAsset.name : null,
-      downloadUrl: exeAsset ? exeAsset.browser_download_url : null,
-      assetSize: exeAsset ? exeAsset.size : 0
+      ...info
     };
-  } catch (err) {
-    return {
-      ok: false,
-      hasUpdate: false,
-      currentVersion,
-      error: err.message
-    };
+  } catch {
+    // 2. Fallback to GitHub REST API
+    try {
+      const release = await fetchJson(LATEST_RELEASE_API);
+      const latestVersion = String(release.tag_name || '').replace(/^v/i, '');
+      const exeAsset = (release.assets || []).find(a => a.name && a.name.toLowerCase().endsWith('.exe'));
+      const hasUpdate = Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0 && exeAsset);
+      return {
+        ok: true,
+        hasUpdate,
+        currentVersion,
+        latestVersion: latestVersion || currentVersion,
+        releaseName: release.name || `v${latestVersion}`,
+        htmlUrl: release.html_url || LATEST_RELEASE_WEB,
+        assetName: exeAsset ? exeAsset.name : null,
+        downloadUrl: exeAsset ? exeAsset.browser_download_url : null
+      };
+    } catch (err) {
+      return { ok: false, hasUpdate: false, currentVersion, error: err.message };
+    }
   }
+}
+
+const FALLBACK_NEWS = [
+  {
+    tag: 'ОБНОВЛЕНИЕ v2.3.0',
+    date: 'Сегодня',
+    title: 'Новый Dashboard, статистика, пресеты и монитор ПК',
+    body: 'Добавлены быстрые профили запуска в 1 клик, счётчик наигранного времени, монитор CPU/RAM и галерея скриншотов.'
+  },
+  {
+    tag: 'СЕРВЕР mc.ndze.com',
+    date: 'Активно',
+    title: 'Поддержка 1.21.4, 1.21.11 и 26.3 на Fabric',
+    body: 'Заходи на BoxPvP в 1 клик с авто-установкой Sodium, Lithium, FerriteCore и защитой уникального ника.'
+  }
+];
+
+async function fetchNews() {
+  try {
+    const data = await fetchJson(NEWS_RAW_URL);
+    if (Array.isArray(data) && data.length > 0) return data.slice(0, 4);
+  } catch {}
+  return FALLBACK_NEWS;
 }
 
 function downloadInstaller(url, filename, onProgress) {
   return new Promise((resolve, reject) => {
     const dest = path.join(os.tmpdir(), filename || 'NDZE-Box-Launcher-Update.exe');
     const doGet = (targetUrl, depth = 0) => {
-      if (depth > 6) return reject(new Error('Too many redirects'));
+      if (depth > 8) return reject(new Error('Too many redirects'));
       const req = https.get(targetUrl, {
-        headers: { 'User-Agent': 'NDZE-Box-Launcher-Updater/2.0' },
-        timeout: 60000
+        headers: { 'User-Agent': 'NDZE-Box-Launcher-Updater/2.3' },
+        timeout: 120000
       }, (res) => {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
@@ -107,10 +164,7 @@ function downloadInstaller(url, filename, onProgress) {
         });
         res.pipe(file);
         file.on('finish', () => file.close(() => resolve(dest)));
-        file.on('error', (err) => {
-          try { fs.unlinkSync(dest); } catch {}
-          reject(err);
-        });
+        file.on('error', (err) => { try { fs.unlinkSync(dest); } catch {} reject(err); });
       });
       req.on('error', reject);
       req.on('timeout', () => { req.destroy(); reject(new Error('Update download timeout')); });
@@ -120,14 +174,9 @@ function downloadInstaller(url, filename, onProgress) {
 }
 
 function launchInstallerAndExit(installerPath, quitFn) {
-  const child = spawn(installerPath, [], {
-    detached: true,
-    stdio: 'ignore'
-  });
+  const child = spawn(installerPath, [], { detached: true, stdio: 'ignore' });
   child.unref();
-  if (typeof quitFn === 'function') {
-    setTimeout(quitFn, 500);
-  }
+  if (typeof quitFn === 'function') setTimeout(quitFn, 500);
 }
 
 module.exports = {
@@ -135,6 +184,7 @@ module.exports = {
   GITHUB_REPO,
   compareSemver,
   checkForUpdates,
+  fetchNews,
   downloadInstaller,
   launchInstallerAndExit
 };

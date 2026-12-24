@@ -9,6 +9,7 @@ const ROOT = __dirname;
 const INCLUDE_FILES = [
   '.gitignore',
   'README.md',
+  'news.json',
   'package.json',
   'test-core.js',
   'launch-dev.bat',
@@ -27,6 +28,7 @@ const INCLUDE_FILES = [
   'core/mojang.js',
   'core/modrinth.js',
   'core/gameRunner.js',
+  'core/stats.js',
   'core/updater.js',
   'renderer/index.html',
   'renderer/styles.css',

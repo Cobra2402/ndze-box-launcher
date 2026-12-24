@@ -122,7 +122,7 @@
       </aside>
 
       <main class="content">
-        <!-- TAB 1: MINIMALIST HOME -->
+        <!-- TAB 1: RICH DASHBOARD HOME -->
         <section class="tab-panel active" id="tab-home">
           <div class="update-banner surface hidden" id="updateBanner">
             <div class="update-info">
@@ -132,38 +132,140 @@
             <button class="btn-play compact" id="btnInstallUpdate">⬇ Обновить</button>
           </div>
 
-          <div class="hero-card surface">
-            <div class="hero-top-row">
-              <h1 class="hero-title">NDZE <span class="accent-text">BOX</span></h1>
-              <button class="tag-ip" id="btnCopyIp" title="Нажмите, чтобы скопировать IP">mc.ndze.com</button>
+          <!-- Anime Art Hero Banner + Quick Wallpapers & Social Links -->
+          <div class="hero-banner surface" id="heroBanner">
+            <div class="hero-banner-overlay">
+              <div class="hero-top-row">
+                <div class="hero-title-wrap">
+                  <h1 class="hero-title">NDZE <span class="accent-text">BOX</span></h1>
+                  <span class="hero-role-pill" id="homeRolePill">Владелец</span>
+                </div>
+                <div class="hero-actions-right">
+                  <button class="tag-ip" id="btnCopyIp" title="Нажмите, чтобы скопировать IP">🌐 mc.ndze.com</button>
+                </div>
+              </div>
+              <p class="hero-desc">
+                Добро пожаловать, <strong id="homeUserBadge" class="accent-text">—</strong>!
+                Выбери версию или быстрый пресет — и залетай в PvP на <strong>mc.ndze.com</strong>.
+              </p>
+              <div class="hero-bottom-bar">
+                <div class="quick-wp-bar">
+                  <span class="muted-small">Обои:</span>
+                  <button class="mini-pill-btn" data-home-wp="cyber-anime">Кибер</button>
+                  <button class="mini-pill-btn" data-home-wp="samurai-neon">Самурай</button>
+                  <button class="mini-pill-btn" data-home-wp="sakura-gamer">Сакура</button>
+                </div>
+                <div class="social-bar">
+                  <button class="mini-pill-btn" data-open-url="https://github.com/Cobra2402/ndze-box-launcher">GitHub</button>
+                  <button class="mini-pill-btn" data-open-url="https://github.com/Cobra2402/ndze-box-launcher/releases">Релизы</button>
+                  <button class="mini-pill-btn" id="btnHomeOpenCustom">🎨 Стиль</button>
+                </div>
+              </div>
             </div>
-            <p class="hero-desc">
-              Аккаунт: <strong id="homeUserBadge" class="accent-text">—</strong> •
-              Быстрый PvP-клиент с Fabric, FPS-паком и авто-входом на <strong>mc.ndze.com</strong>.
-            </p>
           </div>
 
-          <div class="home-controls surface">
-            <div class="control-group">
-              <div class="control-head">
-                <label class="field-label">Версия Minecraft (Fabric)</label>
-                <span class="muted-small" id="versionJavaHint">Java 21 • FPS-пак готов</span>
+          <!-- 2-Column Rich Dashboard Grid -->
+          <div class="dash-grid">
+            <!-- Left Column: Versions + Presets + Live News -->
+            <div class="dash-col">
+              <div class="card surface">
+                <div class="control-head" style="margin-bottom:4px;">
+                  <label class="field-label">Версия Minecraft (Fabric)</label>
+                  <span class="muted-small" id="versionJavaHint">Java 21 • FPS-пак готов</span>
+                </div>
+                <div class="version-grid" id="versionGrid"></div>
+
+                <label class="field-label" style="margin-top:4px;">Быстрый пресет запуска (1 клик)</label>
+                <div class="quick-preset-grid" id="quickPresetGrid">
+                  <button class="qpreset-btn" data-qpreset="ultra-fps">
+                    <span class="qp-title">⚡ Ультра FPS</span>
+                    <span class="qp-sub">Все моды • 0 лагов</span>
+                  </button>
+                  <button class="qpreset-btn" data-qpreset="pvp-arena">
+                    <span class="qp-title">⚔ PvP Арена</span>
+                    <span class="qp-sub">1.21.4 • mc.ndze.com</span>
+                  </button>
+                  <button class="qpreset-btn" data-qpreset="max-visual">
+                    <span class="qp-title">✦ Макс Стиль</span>
+                    <span class="qp-sub">1080p • Аниме-фон</span>
+                  </button>
+                </div>
               </div>
-              <div class="version-grid" id="versionGrid"></div>
+
+              <!-- Live GitHub News Feed -->
+              <div class="card surface news-card">
+                <div class="control-head" style="margin-bottom:2px;">
+                  <h3>Новости и обновления</h3>
+                  <span class="muted-small">mc.ndze.com</span>
+                </div>
+                <div class="news-list" id="newsList">
+                  <div class="muted-small">Загрузка новостей...</div>
+                </div>
+              </div>
             </div>
 
-            <div class="divider"></div>
+            <!-- Right Column: Player Stats + Live PC Monitor + Screenshots -->
+            <div class="dash-col">
+              <!-- Player Stats + Mini Skin -->
+              <div class="card surface stats-card">
+                <div class="stats-top">
+                  <img id="homeSkinImg" class="home-skin-mini" alt="Skin" />
+                  <div class="stats-grid-mini">
+                    <div class="stat-tile">
+                      <span class="stat-k">В игре</span>
+                      <span class="stat-v" id="statPlaytime">0ч 0м</span>
+                    </div>
+                    <div class="stat-tile">
+                      <span class="stat-k">Запусков</span>
+                      <span class="stat-v" id="statLaunches">0</span>
+                    </div>
+                    <div class="stat-tile">
+                      <span class="stat-k">Любимая</span>
+                      <span class="stat-v" id="statFavVer">1.21.4</span>
+                    </div>
+                    <div class="stat-tile">
+                      <span class="stat-k">Память</span>
+                      <span class="stat-v" id="heroRamStat">3072M</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="quick-pills" style="margin-top:2px;">
+                  <span class="mini-chip">Моды: <strong id="heroModsStat">8</strong></span>
+                  <span class="mini-chip">Авто-вход: <strong id="heroAutoStat">ВКЛ</strong></span>
+                  <span class="mini-chip">Ник: <strong style="color:var(--success)">✔ Защищён</strong></span>
+                </div>
+              </div>
 
-            <div class="nick-row">
-              <div class="quick-pills">
-                <span class="mini-chip">RAM: <strong id="heroRamStat">3072 MB</strong></span>
-                <span class="mini-chip">Моды: <strong id="heroModsStat">8</strong></span>
-                <span class="mini-chip">Авто-вход: <strong id="heroAutoStat">ВКЛ</strong></span>
-                <span class="mini-chip">Защита ника: <strong style="color:var(--success)">АКТИВНА</strong></span>
+              <!-- Live PC Resource Monitor -->
+              <div class="card surface pc-card">
+                <div class="control-head" style="margin-bottom:0;">
+                  <h3>Монитор ПК</h3>
+                  <span class="pc-badge" id="pcHealthBadge">Готов к PvP</span>
+                </div>
+                <div class="meter-row">
+                  <div class="meter-head"><span>Процессор (CPU)</span><strong id="pcCpuText">0%</strong></div>
+                  <div class="meter-track"><div class="meter-fill" id="pcCpuBar" style="width:0%"></div></div>
+                </div>
+                <div class="meter-row">
+                  <div class="meter-head"><span>ОЗУ (RAM)</span><strong id="pcRamText">—</strong></div>
+                  <div class="meter-track"><div class="meter-fill ram" id="pcRamBar" style="width:0%"></div></div>
+                </div>
+              </div>
+
+              <!-- Recent Screenshots -->
+              <div class="card surface shots-card">
+                <div class="control-head" style="margin-bottom:0;">
+                  <h3>Скриншоты</h3>
+                  <button class="mini-pill-btn" id="btnOpenShotsDir">📁 Папка</button>
+                </div>
+                <div class="shots-grid" id="shotsGrid">
+                  <div class="shots-empty">Нажми F2 в игре — скриншоты появятся здесь</div>
+                </div>
               </div>
             </div>
           </div>
 
+          <!-- Bottom Launch Bar -->
           <div class="launch-dock surface">
             <div class="progress-area">
               <div class="progress-top">

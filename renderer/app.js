@@ -3,11 +3,13 @@ const state = {
   sys: null,
   javaInfo: null,
   user: null,
+  playerStats: null,
+  screenshots: [],
   wallpapers: {},
   supportedVersions: [],
   curatedMods: [],
   uuid: '',
-  appVersion: '2.2.0',
+  appVersion: '2.3.0',
   authMode: 'login',
   pendingUpdate: null,
   isLaunching: false,
@@ -83,6 +85,13 @@ function applyAllCustomizations() {
   } else {
     layer.style.backgroundImage = 'none';
   }
+  // Always keep a crisp anime banner in Hero card even in clean mode!
+  const heroArtUrl = state.wallpapers[wpId === 'none' ? 'cyber-anime' : wpId] || state.wallpapers['cyber-anime'] || '';
+  const heroBanner = $('heroBanner');
+  if (heroBanner && heroArtUrl) {
+    heroBanner.style.backgroundImage = `url("${heroArtUrl}")`;
+  }
+  document.querySelectorAll('[data-home-wp]').forEach(b => b.classList.toggle('active', b.dataset.homeWp === wpId));
   const dimPct = Math.max(25, Math.min(92, Number(s.wallpaperDim) || 68));
   $('wallpaperDim').style.background = `rgba(8, 10, 16, ${(dimPct / 100).toFixed(2)})`;
   $('dimSlider').value = String(dimPct);
@@ -178,10 +187,15 @@ function updateAvatars(username) {
   const safe = (username || 'NdzePlayer').replace(/[^a-zA-Z0-9_]/g, '') || 'NdzePlayer';
   const head = $('miniAvatar');
   const body = $('profileSkinImg');
+  const homeBody = $('homeSkinImg');
   head.onerror = () => { head.src = FALLBACK_AVATAR; };
   head.src = `https://mc-heads.net/avatar/${encodeURIComponent(safe)}/48`;
   body.onerror = () => { body.src = FALLBACK_AVATAR; };
   body.src = `https://mc-heads.net/body/${encodeURIComponent(safe)}/120`;
+  if (homeBody) {
+    homeBody.onerror = () => { homeBody.src = FALLBACK_AVATAR; };
+    homeBody.src = `https://mc-heads.net/body/${encodeURIComponent(safe)}/100`;
+  }
   $('miniName').textContent = safe;
   $('homeUserBadge').textContent = safe;
   $('profileSkinCaption').textContent = safe;
@@ -189,6 +203,73 @@ function updateAvatars(username) {
   if (state.user && state.user.role) {
     $('miniRole').textContent = `${state.user.role} • mc.ndze.com`;
     $('profileRoleBadge').textContent = state.user.role;
+    const hrp = $('homeRolePill');
+    if (hrp) hrp.textContent = state.user.role;
+  }
+}
+
+function formatPlaytime(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return `${h}ч ${m}м`;
+}
+
+function renderPlayerStats() {
+  const st = state.playerStats || { totalPlaySeconds: 0, launchCount: 0, favVersion: state.settings.selectedVersion };
+  const pt = $('statPlaytime'); if (pt) pt.textContent = formatPlaytime(st.totalPlaySeconds);
+  const lc = $('statLaunches'); if (lc) lc.textContent = String(st.launchCount || 0);
+  const fv = $('statFavVer'); if (fv) fv.textContent = st.favVersion || state.settings.selectedVersion;
+}
+
+function renderPcMetrics(m) {
+  if (!m) return;
+  const cpuT = $('pcCpuText'), cpuB = $('pcCpuBar'), ramT = $('pcRamText'), ramB = $('pcRamBar'), badge = $('pcHealthBadge');
+  if (cpuT) cpuT.textContent = `${m.cpuPercent}%`;
+  if (cpuB) cpuB.style.width = `${m.cpuPercent}%`;
+  if (ramT) ramT.textContent = `${m.ramUsedGb} / ${m.ramTotalGb} ГБ (${m.ramPercent}%)`;
+  if (ramB) ramB.style.width = `${m.ramPercent}%`;
+  if (badge) {
+    const heavy = m.cpuPercent > 85 || m.ramPercent > 88;
+    badge.textContent = heavy ? 'Высокая нагрузка' : 'Отлично для PvP';
+    badge.classList.toggle('warn', heavy);
+  }
+}
+
+function renderScreenshots() {
+  const grid = $('shotsGrid');
+  if (!grid) return;
+  const list = state.screenshots || [];
+  if (list.length === 0) {
+    grid.innerHTML = '<div class="shots-empty">Нажми F2 в игре — скриншоты появятся здесь</div>';
+    return;
+  }
+  grid.innerHTML = '';
+  for (const shot of list) {
+    const el = document.createElement('div');
+    el.className = 'shot-thumb';
+    el.style.backgroundImage = `url("${shot.url}")`;
+    el.title = `${shot.name} (${shot.version})`;
+    el.innerHTML = `<span class="shot-ver">${shot.version}</span>`;
+    el.addEventListener('click', () => window.boxLauncher.openFile(shot.path));
+    grid.appendChild(el);
+  }
+}
+
+async function loadNewsFeed() {
+  const listEl = $('newsList');
+  if (!listEl) return;
+  const items = await window.boxLauncher.fetchNews();
+  listEl.innerHTML = '';
+  for (const n of (items || []).slice(0, 3)) {
+    const div = document.createElement('div');
+    div.className = 'news-item';
+    div.innerHTML = `
+      <div class="news-meta"><span class="news-tag">${n.tag || 'НОВОСТЬ'}</span><span class="news-date">${n.date || ''}</span></div>
+      <div class="news-title">${n.title || ''}</div>
+      <div class="news-body">${n.body || ''}</div>
+    `;
+    listEl.appendChild(div);
   }
 }
 
@@ -299,7 +380,7 @@ function renderAllFields() {
   $('chkFullscreen').checked = Boolean(s.fullscreen);
   $('selResolution').value = `${s.resolutionWidth}x${s.resolutionHeight}`;
 
-  $('heroRamStat').textContent = `${s.ramMb} MB`;
+  $('heroRamStat').textContent = `${s.ramMb}M`;
   $('heroAutoStat').textContent = s.autoConnect ? 'ВКЛ' : 'ВЫКЛ';
 
   document.querySelectorAll('#jvmPresetRow .preset-btn').forEach(btn => {
@@ -308,6 +389,8 @@ function renderAllFields() {
 
   applyAllCustomizations();
   updateAvatars(activeNick);
+  renderPlayerStats();
+  renderScreenshots();
   renderVersions();
   renderJavaStatus();
   renderMods();
@@ -337,7 +420,7 @@ async function persistSettings() {
   state.wallpapers = res.wallpapers || state.wallpapers;
   state.uuid = res.uuid;
   $('profileUuid').textContent = state.uuid;
-  $('heroRamStat').textContent = `${state.settings.ramMb} MB`;
+  $('heroRamStat').textContent = `${state.settings.ramMb}M`;
   $('heroAutoStat').textContent = state.settings.autoConnect ? 'ВКЛ' : 'ВЫКЛ';
   $('gameDirNote').textContent = `Папка (${state.settings.selectedVersion}): ${state.sys.gameDir}`;
 }
@@ -479,6 +562,57 @@ function bindEvents() {
   $('btnCopyIp').addEventListener('click', () => {
     navigator.clipboard.writeText('mc.ndze.com');
     showToast('IP скопирован: mc.ndze.com');
+  });
+
+  // Home Quick Wallpapers, Social Links, Shots Folder & 1-Click Presets
+  document.querySelectorAll('[data-home-wp]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      state.settings.wallpaperId = btn.dataset.homeWp;
+      state.settings.bgStyle = 'wallpaper';
+      applyAllCustomizations();
+      await persistSettings();
+      showToast(`Обои: ${btn.textContent}`);
+    });
+  });
+
+  document.querySelectorAll('[data-open-url]').forEach(btn => {
+    btn.addEventListener('click', () => window.boxLauncher.openExternal(btn.dataset.openUrl));
+  });
+
+  const homeCustomBtn = $('btnHomeOpenCustom');
+  if (homeCustomBtn) homeCustomBtn.addEventListener('click', () => switchTab('customize'));
+
+  const openShotsBtn = $('btnOpenShotsDir');
+  if (openShotsBtn) openShotsBtn.addEventListener('click', () => window.boxLauncher.openFolder('screenshots'));
+
+  document.querySelectorAll('[data-qpreset]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const p = btn.dataset.qpreset;
+      if (p === 'ultra-fps') {
+        for (const m of state.curatedMods) state.settings.enabledMods[m.slug] = true;
+        state.settings.jvmPreset = 'pvp-g1gc';
+        state.settings.closeOnLaunch = true;
+        state.settings.resolutionWidth = 1280;
+        state.settings.resolutionHeight = 720;
+        state.settings.fullscreen = false;
+        showToast('Пресет: ⚡ Ультра FPS активирован!');
+      } else if (p === 'pvp-arena') {
+        state.settings.selectedVersion = '1.21.4';
+        state.settings.autoConnect = true;
+        state.settings.jvmPreset = 'pvp-g1gc';
+        for (const m of state.curatedMods) state.settings.enabledMods[m.slug] = true;
+        showToast('Пресет: ⚔ PvP Арена (1.21.4 → mc.ndze.com)');
+      } else if (p === 'max-visual') {
+        state.settings.bgStyle = 'wallpaper';
+        if (state.settings.wallpaperId === 'none') state.settings.wallpaperId = 'cyber-anime';
+        state.settings.neonGlow = true;
+        state.settings.resolutionWidth = 1920;
+        state.settings.resolutionHeight = 1080;
+        showToast('Пресет: ✦ Макс Стиль (1080p + Аниме-обои)');
+      }
+      await persistSettings();
+      renderAllFields();
+    });
   });
 
   $('btnMaxFpsPreset').addEventListener('click', async () => {
@@ -627,6 +761,8 @@ function bindEvents() {
   window.boxLauncher.onState((st) => {
     state.isLaunching = Boolean(st.isLaunching);
     state.gameRunning = Boolean(st.gameRunning);
+    if (st.playerStats) { state.playerStats = st.playerStats; renderPlayerStats(); }
+    if (st.screenshots) { state.screenshots = st.screenshots; renderScreenshots(); }
     updateLaunchUi();
     if (!st.isLaunching && !st.gameRunning && st.exitCode !== undefined) {
       updateLaunchIdleText();
@@ -642,16 +778,28 @@ async function bootstrap() {
   state.sys = data.sys;
   state.javaInfo = data.javaInfo;
   state.user = data.user;
+  state.playerStats = data.playerStats || null;
+  state.screenshots = data.screenshots || [];
   state.wallpapers = data.wallpapers || {};
   state.supportedVersions = data.supportedVersions || [];
   state.curatedMods = data.curatedMods || [];
   state.uuid = data.uuid;
-  state.appVersion = data.appVersion || '2.2.0';
+  state.appVersion = data.appVersion || '2.3.0';
   state.isLaunching = data.isLaunching;
   state.gameRunning = data.gameRunning;
 
   $('appVersionPill').textContent = `v${state.appVersion}`;
   applyAllCustomizations();
+  renderPcMetrics(data.pcMetrics);
+  loadNewsFeed();
+
+  // Lightweight 2.5s live PC monitor refresh (pauses when hidden)
+  setInterval(async () => {
+    if (!document.hidden && state.user) {
+      const m = await window.boxLauncher.getPcMetrics();
+      renderPcMetrics(m);
+    }
+  }, 2500);
 
   if (state.user && state.user.username) {
     showMainView();

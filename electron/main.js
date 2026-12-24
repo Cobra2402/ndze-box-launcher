@@ -8,12 +8,14 @@ const { CURATED_MODS } = require('../core/modrinth');
 const { prepareAndLaunch, offlineUuid } = require('../core/gameRunner');
 const updater = require('../core/updater');
 const auth = require('../core/auth');
+const stats = require('../core/stats');
 
 let mainWindow = null;
 let gameProcess = null;
+let gameStartedAt = null;
 let isLaunching = false;
 let isUpdating = false;
-let activeUser = null; // Authenticated account in current session
+let activeUser = null;
 
 function writeLauncherLog(level, text) {
   try {
@@ -137,6 +139,9 @@ ipcMain.handle('app:init', () => {
     javaInfo,
     user: activeUser,
     registeredCount: auth.listRegisteredCount(),
+    playerStats: stats.getStatsSummary(),
+    pcMetrics: stats.getPcMetrics(),
+    screenshots: stats.getRecentScreenshots(4),
     wallpapers: getWallpaperUrls(settings),
     supportedVersions: config.SUPPORTED_VERSIONS,
     curatedMods: CURATED_MODS,
@@ -255,11 +260,33 @@ ipcMain.handle('folder:open', async (_event, kind) => {
   let target = gameDir;
   if (kind === 'mods') target = path.join(gameDir, 'mods');
   else if (kind === 'resourcepacks') target = path.join(gameDir, 'resourcepacks');
+  else if (kind === 'screenshots') target = path.join(gameDir, 'screenshots');
   else if (kind === 'logs') target = path.join(gameDir, 'logs');
   fs.mkdirSync(target, { recursive: true });
   await shell.openPath(target);
   return true;
 });
+
+ipcMain.handle('file:open', async (_event, filePath) => {
+  if (filePath && fs.existsSync(filePath)) {
+    await shell.openPath(filePath);
+    return true;
+  }
+  return false;
+});
+
+ipcMain.handle('url:openExternal', async (_event, url) => {
+  if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
+    await shell.openExternal(url);
+    return true;
+  }
+  return false;
+});
+
+ipcMain.handle('pc:metrics', () => stats.getPcMetrics());
+ipcMain.handle('stats:get', () => stats.getStatsSummary());
+ipcMain.handle('screenshots:list', () => stats.getRecentScreenshots(4));
+ipcMain.handle('news:fetch', () => updater.fetchNews());
 
 ipcMain.handle('update:check', async () => {
   return updater.checkForUpdates(app.getVersion());
@@ -296,6 +323,7 @@ ipcMain.handle('game:launch', async (_event, latestSettings) => {
   sendToRenderer('game:state', { isLaunching: true, gameRunning: false });
 
   try {
+    gameStartedAt = stats.recordLaunchStart(settings.selectedVersion);
     gameProcess = await prepareAndLaunch({
       appDataRoot: config.APP_DATA_ROOT,
       sharedDir: config.SHARED_DIR,
@@ -309,7 +337,15 @@ ipcMain.handle('game:launch', async (_event, latestSettings) => {
       onExit: (code) => {
         gameProcess = null;
         isLaunching = false;
-        sendToRenderer('game:state', { isLaunching: false, gameRunning: false, exitCode: code });
+        stats.recordLaunchEnd(gameStartedAt);
+        gameStartedAt = null;
+        sendToRenderer('game:state', {
+          isLaunching: false,
+          gameRunning: false,
+          exitCode: code,
+          playerStats: stats.getStatsSummary(),
+          screenshots: stats.getRecentScreenshots(4)
+        });
         if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isMinimized()) {
           mainWindow.restore();
         }
@@ -317,7 +353,11 @@ ipcMain.handle('game:launch', async (_event, latestSettings) => {
     });
 
     isLaunching = false;
-    sendToRenderer('game:state', { isLaunching: false, gameRunning: true });
+    sendToRenderer('game:state', {
+      isLaunching: false,
+      gameRunning: true,
+      playerStats: stats.getStatsSummary()
+    });
 
     if (settings.closeOnLaunch && mainWindow && !mainWindow.isDestroyed()) {
       setTimeout(() => {
