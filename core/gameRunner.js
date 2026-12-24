@@ -1,16 +1,39 @@
 const crypto = require('crypto');
+const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { findBestJava, toJavaw } = require('./javaFinder');
-const { ensureMinecraftAndFabric } = require('./mojang');
+const { ensureJavaRuntime, toJavaw } = require('./javaFinder');
+const { resolveMetadata, ensureMinecraftAndFabric } = require('./mojang');
 const { syncMods } = require('./modrinth');
+const { sanitizeVersion, ensureDirs } = require('./config');
 
 function offlineUuid(username) {
   const hash = crypto.createHash('md5').update(`OfflinePlayer:${username}`, 'utf8').digest();
-  hash[6] = (hash[6] & 0x0f) | 0x30; // version 3
-  hash[8] = (hash[8] & 0x3f) | 0x80; // IETF variant
+  hash[6] = (hash[6] & 0x0f) | 0x30;
+  hash[8] = (hash[8] & 0x3f) | 0x80;
   const hex = hash.toString('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+function seedFastOptionsIfMissing(gameDir) {
+  const optPath = path.join(gameDir, 'options.txt');
+  if (fs.existsSync(optPath)) return;
+  // Clean FPS-friendly default game options on first launch (never overwrites user changes)
+  const defaults = [
+    'lang:ru_ru',
+    'renderDistance:10',
+    'simulationDistance:6',
+    'maxFps:260',
+    'enableVsync:false',
+    'particles:1',
+    'entityShadows:false',
+    'bobView:false',
+    'graphicsMode:0',
+    'clouds:"fast"',
+    'ao:true',
+    'tutorialStep:none'
+  ].join('\n') + '\n';
+  try { fs.writeFileSync(optPath, defaults, 'utf8'); } catch {}
 }
 
 function buildJvmPresetArgs(preset, ramMb) {
@@ -20,26 +43,24 @@ function buildJvmPresetArgs(preset, ramMb) {
       `-Xms${minRam}M`,
       `-Xmx${ramMb}M`,
       '-XX:+UseZGC',
-      '-XX:+ZGenerational',
       '-XX:+UnlockExperimentalVMOptions'
     ];
   }
   if (preset === 'low-ram') {
     return [
-      `-Xms512M`,
+      '-Xms512M',
       `-Xmx${ramMb}M`,
       '-XX:+UseG1GC',
-      '-XX:MaxGCPauseMillis=50',
-      '-XX:+UnlockExperimentalVMOptions'
+      '-XX:MaxGCPauseMillis=45',
+      '-XX:+DisableExplicitGC'
     ];
   }
-  // Default: pvp-g1gc (ultra smooth frame times for BoxPvP)
   return [
     `-Xms${minRam}M`,
     `-Xmx${ramMb}M`,
     '-XX:+UseG1GC',
     '-XX:+ParallelRefProcEnabled',
-    '-XX:MaxGCPauseMillis=35',
+    '-XX:MaxGCPauseMillis=30',
     '-XX:+UnlockExperimentalVMOptions',
     '-XX:+DisableExplicitGC',
     '-XX:G1NewSizePercent=25',
@@ -59,7 +80,7 @@ function buildLaunchArgs(settings, installInfo, gameDir) {
     '-Dfile.encoding=UTF-8',
     `-Djava.library.path=${installInfo.nativesDir}`,
     '-Dminecraft.launcher.brand=NDZEBoxLauncher',
-    '-Dminecraft.launcher.version=2.0.0',
+    '-Dminecraft.launcher.version=2.1.0',
     '-cp',
     installInfo.classpath.join(path.delimiter),
     installInfo.mainClass
@@ -79,9 +100,7 @@ function buildLaunchArgs(settings, installInfo, gameDir) {
     '--height', String(settings.resolutionHeight || 720)
   ];
 
-  if (settings.fullscreen) {
-    gameArgs.push('--fullscreen');
-  }
+  if (settings.fullscreen) gameArgs.push('--fullscreen');
 
   if (settings.autoConnect !== false) {
     const host = (settings.serverHost && settings.serverHost !== 'localhost') ? settings.serverHost : 'mc.ndze.com';
@@ -92,29 +111,29 @@ function buildLaunchArgs(settings, installInfo, gameDir) {
   return { username, uuid, args: [...jvmArgs, ...gameArgs] };
 }
 
-async function prepareAndLaunch({ appDataRoot, gameDir, settings, onProgress, onLog, onExit }) {
-  const javaInfo = findBestJava(settings.javaPath);
-  if (!javaInfo) {
-    throw new Error('Java 21 не найдена на ПК! Установите Java 21 (Adoptium / Oracle JDK 21) или укажите путь в настройках.');
-  }
-  if (javaInfo.major < 21) {
-    throw new Error(`Найдена Java ${javaInfo.version}, но для Minecraft 1.21.4 требуется Java 21 или новее.`);
-  }
+async function prepareAndLaunch({ appDataRoot, sharedDir, runtimesDir, settings, onProgress, onLog, onExit }) {
+  const mcVersion = sanitizeVersion(settings.selectedVersion);
+  const gameDir = ensureDirs(mcVersion);
+  seedFastOptionsIfMissing(gameDir);
 
-  if (onLog) onLog(`[Launcher] Используется Java ${javaInfo.version}: ${javaInfo.path}`);
+  if (onProgress) onProgress({ stage: `Подготовка ${mcVersion}...`, percent: 2, detail: 'Проверка требований Java' });
+  const { mcMeta } = await resolveMetadata(sharedDir, mcVersion);
+  const requiredJava = mcMeta.javaVersion?.majorVersion || 21;
 
-  const installInfo = await ensureMinecraftAndFabric(gameDir, onProgress);
-  await syncMods(appDataRoot, gameDir, settings.enabledMods || {}, onProgress);
+  const javaInfo = await ensureJavaRuntime(requiredJava, settings.javaPath, runtimesDir, onProgress, onLog);
+  if (onLog) onLog(`[Launcher] Версия: ${mcVersion} Fabric | Java ${javaInfo.version} (${javaInfo.path})`);
+
+  const installInfo = await ensureMinecraftAndFabric(sharedDir, mcVersion, onProgress);
+  await syncMods(appDataRoot, gameDir, mcVersion, settings.enabledMods || {}, onProgress, onLog);
 
   if (onProgress) {
-    onProgress({ stage: 'Запуск Minecraft 1.21.4 (Fabric)...', percent: 100, detail: 'Открытие окна игры' });
+    onProgress({ stage: `Запуск Minecraft ${mcVersion}...`, percent: 100, detail: 'Открытие окна игры' });
   }
 
   const { username, args } = buildLaunchArgs(settings, installInfo, gameDir);
   const execBin = toJavaw(javaInfo.path);
   if (onLog) {
-    onLog(`[Launcher] Игрок: ${username} | Авто-вход: ${settings.autoConnect ? `${settings.serverHost}:${settings.serverPort}` : 'выкл'}`);
-    onLog(`[Launcher] Запуск: ${execBin}`);
+    onLog(`[Launcher] Игрок: ${username} | Сервер: ${settings.autoConnect !== false ? `${settings.serverHost || 'mc.ndze.com'}:${settings.serverPort || 25565}` : 'меню'}`);
   }
 
   const child = spawn(execBin, args, {
@@ -130,11 +149,11 @@ async function prepareAndLaunch({ appDataRoot, gameDir, settings, onProgress, on
     if (onLog) onLog(chunk.toString('utf8').trimEnd());
   });
   child.on('close', (code) => {
-    if (onLog) onLog(`[Launcher] Игра завершена с кодом: ${code}`);
+    if (onLog) onLog(`[Launcher] Игра (${mcVersion}) завершена с кодом: ${code}`);
     if (onExit) onExit(code);
   });
   child.on('error', (err) => {
-    if (onLog) onLog(`[Launcher] Ошибка запуска процесса: ${err.message}`);
+    if (onLog) onLog(`[Launcher] Ошибка запуска: ${err.message}`);
     if (onExit) onExit(-1);
   });
 

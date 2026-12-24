@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const https = require('https');
 const { execFileSync, spawnSync } = require('child_process');
 
 function probeJava(execPath) {
@@ -31,23 +32,44 @@ function parseJavaOutput(execPath, text) {
   };
 }
 
-function collectCandidatePaths() {
+function findJavaInDirRecursive(dir, maxDepth = 3) {
+  if (!dir || !fs.existsSync(dir) || maxDepth < 0) return null;
+  const direct = path.join(dir, 'bin', 'java.exe');
+  if (fs.existsSync(direct)) return direct;
+  try {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        const hit = findJavaInDirRecursive(path.join(dir, entry.name), maxDepth - 1);
+        if (hit) return hit;
+      }
+    }
+  } catch {}
+  return null;
+}
+
+function collectCandidatePaths(runtimesDir = '') {
   const candidates = new Set();
+
+  // Check managed runtimes first
+  if (runtimesDir && fs.existsSync(runtimesDir)) {
+    try {
+      for (const entry of fs.readdirSync(runtimesDir)) {
+        const hit = findJavaInDirRecursive(path.join(runtimesDir, entry), 2);
+        if (hit) candidates.add(hit);
+      }
+    } catch {}
+  }
 
   // Check PATH via where.exe
   try {
-    const whereOut = execFileSync('where', ['java.exe'], { encoding: 'utf8', timeout: 3000 });
+    const whereOut = execFileSync('where', ['java.exe'], { encoding: 'utf8', timeout: 3000, windowsHide: true });
     whereOut.split(/\r?\n/).map(s => s.trim()).filter(Boolean).forEach(p => candidates.add(p));
-  } catch {
-    // ignore
-  }
+  } catch {}
 
-  // JAVA_HOME
   if (process.env.JAVA_HOME) {
     candidates.add(path.join(process.env.JAVA_HOME, 'bin', 'java.exe'));
   }
 
-  // Common Windows JDK/JRE roots
   const roots = [
     'C:\\Program Files\\Java',
     'C:\\Program Files\\Eclipse Adoptium',
@@ -64,31 +86,32 @@ function collectCandidatePaths() {
         const p = path.join(root, entry, 'bin', 'java.exe');
         if (fs.existsSync(p)) candidates.add(p);
       }
-    } catch {
-      // ignore permission issues
-    }
+    } catch {}
   }
 
   return Array.from(candidates);
 }
 
-function findBestJava(preferredPath = '') {
+function findBestJava(preferredPath = '', requiredMajor = 21, runtimesDir = '') {
   if (preferredPath) {
     const info = probeJava(preferredPath);
-    if (info && info.major >= 21) return info;
+    if (info && info.major >= requiredMajor) return info;
   }
 
   const found = [];
-  for (const cand of collectCandidatePaths()) {
+  for (const cand of collectCandidatePaths(runtimesDir)) {
     const info = probeJava(cand);
     if (info) found.push(info);
   }
 
-  // Prefer Java 21+ (required for Minecraft 1.21.4), highest version first, prefer non-javapath real bin path
+  // Prefer exact major match first, then any >= requiredMajor
   found.sort((a, b) => {
-    const aOk = a.major >= 21 ? 1 : 0;
-    const bOk = b.major >= 21 ? 1 : 0;
+    const aOk = a.major >= requiredMajor ? 1 : 0;
+    const bOk = b.major >= requiredMajor ? 1 : 0;
     if (aOk !== bOk) return bOk - aOk;
+    const aExact = a.major === requiredMajor ? 1 : 0;
+    const bExact = b.major === requiredMajor ? 1 : 0;
+    if (aExact !== bExact) return bExact - aExact;
     if (a.major !== b.major) return b.major - a.major;
     const aReal = a.path.toLowerCase().includes('javapath') ? 0 : 1;
     const bReal = b.path.toLowerCase().includes('javapath') ? 0 : 1;
@@ -96,6 +119,114 @@ function findBestJava(preferredPath = '') {
   });
 
   return found[0] || null;
+}
+
+function fetchJson(url) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, {
+      headers: { 'User-Agent': 'NDZEBoxLauncher/2.1' },
+      timeout: 20000
+    }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        return resolve(fetchJson(res.headers.location));
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode} for ${url}`));
+      }
+      let data = '';
+      res.setEncoding('utf8');
+      res.on('data', c => { data += c; });
+      res.on('end', () => {
+        try { resolve(JSON.parse(data)); }
+        catch (e) { reject(e); }
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => { req.destroy(); reject(new Error('Timeout fetching Adoptium metadata')); });
+  });
+}
+
+function downloadStream(url, destPath, onPercent) {
+  return new Promise((resolve, reject) => {
+    const doGet = (u, depth = 0) => {
+      if (depth > 6) return reject(new Error('Too many redirects'));
+      const req = https.get(u, {
+        headers: { 'User-Agent': 'NDZEBoxLauncher/2.1' },
+        timeout: 60000
+      }, (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          return doGet(res.headers.location, depth + 1);
+        }
+        if (res.statusCode !== 200) {
+          res.resume();
+          return reject(new Error(`HTTP ${res.statusCode} downloading Java runtime`));
+        }
+        const total = parseInt(res.headers['content-length'] || '0', 10);
+        let got = 0;
+        const out = fs.createWriteStream(destPath);
+        res.on('data', chunk => {
+          got += chunk.length;
+          if (onPercent && total > 0) onPercent(Math.min(100, Math.floor((got / total) * 100)));
+        });
+        res.pipe(out);
+        out.on('finish', () => out.close(() => resolve()));
+        out.on('error', reject);
+      });
+      req.on('error', reject);
+      req.on('timeout', () => { req.destroy(); reject(new Error('Java download timeout')); });
+    };
+    doGet(url);
+  });
+}
+
+async function ensureJavaRuntime(requiredMajor, preferredPath, runtimesDir, onProgress, onLog) {
+  const existing = findBestJava(preferredPath, requiredMajor, runtimesDir);
+  if (existing && existing.major >= requiredMajor) {
+    return existing;
+  }
+
+  // Auto-download official Eclipse Temurin JRE for requiredMajor (21 or 25)
+  const targetDir = path.join(runtimesDir, `java-${requiredMajor}`);
+  fs.mkdirSync(targetDir, { recursive: true });
+
+  if (onLog) onLog(`[Launcher] Java ${requiredMajor} не найдена — автоматическая загрузка Temurin JRE ${requiredMajor}...`);
+  if (onProgress) onProgress({ stage: `Установка Java ${requiredMajor}...`, percent: 3, detail: 'Запрос Adoptium API' });
+
+  const apiUrl = `https://api.adoptium.net/v3/assets/latest/${requiredMajor}/hotspot?architecture=x64&image_type=jre&os=windows`;
+  const assets = await fetchJson(apiUrl);
+  const pkg = assets?.[0]?.binary?.package;
+  if (!pkg || !pkg.link) {
+    throw new Error(`Не удалось найти Java ${requiredMajor} JRE на сервере Adoptium.`);
+  }
+
+  const zipPath = path.join(runtimesDir, `temurin-${requiredMajor}.zip`);
+  await downloadStream(pkg.link, zipPath, (pct) => {
+    if (onProgress) {
+      onProgress({
+        stage: `Загрузка Java ${requiredMajor} JRE...`,
+        percent: Math.max(4, Math.floor(pct * 0.25)),
+        detail: `${pct}% (${Math.round((pkg.size || 0) / (1024 * 1024))} МБ)`
+      });
+    }
+  });
+
+  if (onProgress) onProgress({ stage: `Распаковка Java ${requiredMajor}...`, percent: 26, detail: 'Подождите пару секунд' });
+  const ext = spawnSync('tar', ['-xf', zipPath, '-C', targetDir], { windowsHide: true, encoding: 'utf8' });
+  try { fs.unlinkSync(zipPath); } catch {}
+  if (ext.status !== 0) {
+    throw new Error(`Ошибка распаковки Java ${requiredMajor}: ${ext.stderr || ext.stdout}`);
+  }
+
+  const javaExe = findJavaInDirRecursive(targetDir, 3);
+  const probed = probeJava(javaExe);
+  if (!probed || probed.major < requiredMajor) {
+    throw new Error(`Установленная Java ${requiredMajor} не прошла проверку.`);
+  }
+  if (onLog) onLog(`[Launcher] Java ${probed.version} успешно установлена!`);
+  return probed;
 }
 
 function toJavaw(javaExePath) {
@@ -107,5 +238,6 @@ function toJavaw(javaExePath) {
 module.exports = {
   probeJava,
   findBestJava,
+  ensureJavaRuntime,
   toJavaw
 };

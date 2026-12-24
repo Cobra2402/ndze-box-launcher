@@ -6,61 +6,59 @@ const { findBestJava } = require('./core/javaFinder');
 const { resolveMetadata } = require('./core/mojang');
 const { CURATED_MODS, resolveLatestModVersion } = require('./core/modrinth');
 const { offlineUuid, buildLaunchArgs } = require('./core/gameRunner');
-const { DEFAULT_SETTINGS } = require('./core/config');
+const { DEFAULT_SETTINGS, SUPPORTED_VERSIONS } = require('./core/config');
 const { compareSemver } = require('./core/updater');
 
 async function runTests() {
-  console.log('=== NDZE Box Launcher Core Self-Test ===');
-  assert.strictEqual(compareSemver('2.0.1', '2.0.0'), 1);
-  assert.strictEqual(compareSemver('2.0.0', '2.0.0'), 0);
-  assert.strictEqual(compareSemver('1.9.9', '2.0.0'), -1);
-  console.log('[PASS] Updater semver comparison valid');
+  console.log('=== NDZE Box Launcher v2.1.0 Multi-Version Self-Test ===');
 
-  // 1. Java 21 detection
-  const java = findBestJava('');
+  assert.strictEqual(compareSemver('2.1.0', '2.0.0'), 1);
+  assert.strictEqual(compareSemver('2.1.0', '2.1.0'), 0);
+  console.log('[PASS] Updater semver OK');
+
+  const java = findBestJava('', 21);
   assert(java && java.major >= 21, `Expected Java 21+, got: ${JSON.stringify(java)}`);
-  console.log(`[PASS] Java detected: ${java.version} (${java.path})`);
+  console.log(`[PASS] Java 21 detected: ${java.version}`);
 
-  // 2. Offline UUID deterministic check
   const u1 = offlineUuid('Cobra2402');
-  const u2 = offlineUuid('Cobra2402');
-  assert.strictEqual(u1, u2);
-  assert.match(u1, /^[0-9a-f]{8}-[0-9a-f]{4}-3[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  console.log(`[PASS] Offline UUID (v3): ${u1}`);
+  assert.strictEqual(u1, '62fd7630-e7ec-3b75-9e57-2b45cfda1fc9');
+  console.log(`[PASS] Offline UUID matches Paper: ${u1}`);
 
-  // 3. Mojang 1.21.4 + Fabric Meta resolution
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'boxpvp-test-'));
+  assert.deepStrictEqual(SUPPORTED_VERSIONS.map(v => v.id), ['1.21.4', '1.21.11', '26.3']);
+  console.log('[PASS] Supported versions strictly: 1.21.4, 1.21.11, 26.3');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ndze-test-'));
   try {
-    const { mcMeta, fabricMeta } = await resolveMetadata(tmpDir);
-    assert.strictEqual(mcMeta.id, '1.21.4');
-    assert(fabricMeta.mainClass.includes('KnotClient'), `Unexpected mainClass: ${fabricMeta.mainClass}`);
-    console.log(`[PASS] Mojang + Fabric resolved: ${mcMeta.id} / ${fabricMeta.id}`);
+    for (const v of SUPPORTED_VERSIONS) {
+      const { mcMeta, fabricMeta } = await resolveMetadata(tmpDir, v.id);
+      assert.strictEqual(mcMeta.id, v.id);
+      assert.strictEqual(mcMeta.javaVersion.majorVersion, v.javaMajor);
+      assert(fabricMeta.mainClass.includes('KnotClient'));
+      console.log(`[PASS] Mojang + Fabric ${v.id} OK (Java ${mcMeta.javaVersion.majorVersion}, ${fabricMeta.id})`);
 
-    // 4. Launch arguments + QuickPlayMultiplayer
-    const built = buildLaunchArgs(DEFAULT_SETTINGS, {
-      mcVersion: '1.21.4',
-      fabricVersionId: fabricMeta.id,
-      mainClass: fabricMeta.mainClass,
-      assetIndexId: mcMeta.assetIndex.id,
-      assetsDir: path.join(tmpDir, 'assets'),
-      nativesDir: path.join(tmpDir, 'natives'),
-      classpath: ['a.jar', 'b.jar']
-    }, tmpDir);
-    assert(built.args.includes('--quickPlayMultiplayer'), 'Missing --quickPlayMultiplayer');
-    assert(built.args.includes('mc.ndze.com:25565'), 'Missing default host:port mc.ndze.com:25565');
-    console.log(`[PASS] Launch args valid (${built.args.length} args)`);
+      const built = buildLaunchArgs({ ...DEFAULT_SETTINGS, selectedVersion: v.id }, {
+        mcVersion: v.id,
+        fabricVersionId: fabricMeta.id,
+        mainClass: fabricMeta.mainClass,
+        assetIndexId: mcMeta.assetIndex.id,
+        assetsDir: path.join(tmpDir, 'assets'),
+        nativesDir: path.join(tmpDir, 'natives'),
+        classpath: ['a.jar', 'b.jar']
+      }, tmpDir);
+      assert(built.args.includes('--quickPlayMultiplayer'));
+      assert(built.args.includes('mc.ndze.com:25565'));
+
+      for (const mod of CURATED_MODS) {
+        const resolved = await resolveLatestModVersion(mod.slug, v.id);
+        assert(resolved.url && resolved.filename.endsWith('.jar'));
+      }
+      console.log(`[PASS] All 8 Modrinth FPS mods resolved for ${v.id}`);
+    }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  // 5. Modrinth curated FPS & PvP pack resolution
-  for (const mod of CURATED_MODS) {
-    const resolved = await resolveLatestModVersion(mod.slug);
-    assert(resolved.url && resolved.filename.endsWith('.jar'), `Bad mod resolution for ${mod.slug}`);
-    console.log(`[PASS] Modrinth ${mod.slug} -> ${resolved.filename}`);
-  }
-
-  console.log('=== ALL CORE TESTS PASSED! ===');
+  console.log('=== ALL MULTI-VERSION TESTS PASSED! ===');
 }
 
 runTests().catch((err) => {

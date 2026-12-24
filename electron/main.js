@@ -3,7 +3,6 @@ const fs = require('fs');
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const config = require('../core/config');
 const { findBestJava, probeJava } = require('../core/javaFinder');
-const { pingServer } = require('../core/slp');
 const { CURATED_MODS } = require('../core/modrinth');
 const { prepareAndLaunch, offlineUuid } = require('../core/gameRunner');
 const updater = require('../core/updater');
@@ -13,15 +12,18 @@ let gameProcess = null;
 let isLaunching = false;
 let isUpdating = false;
 
+// Reduce Electron background overhead while game is running
+app.commandLine.appendSwitch('disable-background-timer-throttling', 'false');
+
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1180,
-    height: 730,
-    minWidth: 1020,
-    minHeight: 650,
+    width: 1020,
+    height: 640,
+    minWidth: 920,
+    minHeight: 580,
     frame: false,
     transparent: false,
-    backgroundColor: '#090b12',
+    backgroundColor: '#0b0e14',
     resizable: true,
     show: false,
     icon: path.join(__dirname, '..', 'assets', 'icon.png'),
@@ -29,7 +31,8 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: false,
+      spellcheck: false
     }
   });
 
@@ -50,7 +53,8 @@ function sendToRenderer(channel, payload) {
 }
 
 app.whenReady().then(() => {
-  config.ensureDirs();
+  const s = config.loadSettings();
+  config.ensureDirs(s.selectedVersion);
   createWindow();
 
   app.on('activate', () => {
@@ -62,29 +66,65 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-// ==================== IPC HANDLERS ====================
-ipcMain.handle('window:minimize', () => {
-  if (mainWindow) mainWindow.minimize();
-});
-
-ipcMain.handle('window:close', () => {
-  if (mainWindow) mainWindow.close();
-});
+ipcMain.handle('window:minimize', () => { if (mainWindow) mainWindow.minimize(); });
+ipcMain.handle('window:close', () => { if (mainWindow) mainWindow.close(); });
 
 ipcMain.handle('app:init', () => {
   const settings = config.loadSettings();
-  const sys = config.getSystemInfo();
-  const javaInfo = findBestJava(settings.javaPath);
+  const sys = config.getSystemInfo(settings.selectedVersion);
+  const verObj = config.SUPPORTED_VERSIONS.find(v => v.id === settings.selectedVersion) || config.SUPPORTED_VERSIONS[0];
+  const javaInfo = findBestJava(settings.javaPath, verObj.javaMajor, config.RUNTIMES_DIR);
   return {
     settings,
     sys,
     javaInfo,
+    supportedVersions: config.SUPPORTED_VERSIONS,
     curatedMods: CURATED_MODS,
     uuid: offlineUuid(settings.username || 'NdzePlayer'),
     appVersion: app.getVersion(),
     gameRunning: Boolean(gameProcess),
     isLaunching
   };
+});
+
+ipcMain.handle('settings:save', (_event, nextSettings) => {
+  const merged = { ...config.loadSettings(), ...nextSettings };
+  config.saveSettings(merged);
+  const verObj = config.SUPPORTED_VERSIONS.find(v => v.id === merged.selectedVersion) || config.SUPPORTED_VERSIONS[0];
+  return {
+    settings: merged,
+    sys: config.getSystemInfo(merged.selectedVersion),
+    javaInfo: findBestJava(merged.javaPath, verObj.javaMajor, config.RUNTIMES_DIR),
+    uuid: offlineUuid(merged.username || 'NdzePlayer')
+  };
+});
+
+ipcMain.handle('java:detect', (_event, customPath) => {
+  const s = config.loadSettings();
+  const verObj = config.SUPPORTED_VERSIONS.find(v => v.id === s.selectedVersion) || config.SUPPORTED_VERSIONS[0];
+  return customPath ? probeJava(customPath) : findBestJava('', verObj.javaMajor, config.RUNTIMES_DIR);
+});
+
+ipcMain.handle('java:browse', async () => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Выберите java.exe (Java 21 / 25)',
+    filters: [{ name: 'Java Executable', extensions: ['exe'] }],
+    properties: ['openFile']
+  });
+  if (res.canceled || !res.filePaths[0]) return null;
+  return probeJava(res.filePaths[0]);
+});
+
+ipcMain.handle('folder:open', async (_event, kind) => {
+  const s = config.loadSettings();
+  const gameDir = config.ensureDirs(s.selectedVersion);
+  let target = gameDir;
+  if (kind === 'mods') target = path.join(gameDir, 'mods');
+  else if (kind === 'resourcepacks') target = path.join(gameDir, 'resourcepacks');
+  else if (kind === 'logs') target = path.join(gameDir, 'logs');
+  fs.mkdirSync(target, { recursive: true });
+  await shell.openPath(target);
+  return true;
 });
 
 ipcMain.handle('update:check', async () => {
@@ -107,44 +147,6 @@ ipcMain.handle('update:downloadAndInstall', async (_event, downloadUrl, assetNam
   }
 });
 
-ipcMain.handle('settings:save', (_event, nextSettings) => {
-  const merged = { ...config.loadSettings(), ...nextSettings };
-  config.saveSettings(merged);
-  return {
-    settings: merged,
-    uuid: offlineUuid(merged.username || 'NdzePlayer')
-  };
-});
-
-ipcMain.handle('java:detect', (_event, customPath) => {
-  return customPath ? probeJava(customPath) : findBestJava('');
-});
-
-ipcMain.handle('java:browse', async () => {
-  const res = await dialog.showOpenDialog(mainWindow, {
-    title: 'Выберите java.exe (Java 21+)',
-    filters: [{ name: 'Java Executable', extensions: ['exe'] }],
-    properties: ['openFile']
-  });
-  if (res.canceled || !res.filePaths[0]) return null;
-  return probeJava(res.filePaths[0]);
-});
-
-ipcMain.handle('server:ping', async (_event, host, port) => {
-  return pingServer(host || 'localhost', Number(port) || 25565, 3000);
-});
-
-ipcMain.handle('folder:open', async (_event, kind) => {
-  config.ensureDirs();
-  let target = config.GAME_DIR;
-  if (kind === 'mods') target = path.join(config.GAME_DIR, 'mods');
-  else if (kind === 'resourcepacks') target = path.join(config.GAME_DIR, 'resourcepacks');
-  else if (kind === 'logs') target = path.join(config.GAME_DIR, 'logs');
-  fs.mkdirSync(target, { recursive: true });
-  await shell.openPath(target);
-  return true;
-});
-
 ipcMain.handle('game:launch', async (_event, latestSettings) => {
   if (isLaunching || gameProcess) {
     return { ok: false, error: 'Игра уже запускается или запущена!' };
@@ -158,7 +160,8 @@ ipcMain.handle('game:launch', async (_event, latestSettings) => {
   try {
     gameProcess = await prepareAndLaunch({
       appDataRoot: config.APP_DATA_ROOT,
-      gameDir: config.GAME_DIR,
+      sharedDir: config.SHARED_DIR,
+      runtimesDir: config.RUNTIMES_DIR,
       settings,
       onProgress: (p) => sendToRenderer('game:progress', p),
       onLog: (line) => sendToRenderer('game:log', line),
@@ -166,16 +169,19 @@ ipcMain.handle('game:launch', async (_event, latestSettings) => {
         gameProcess = null;
         isLaunching = false;
         sendToRenderer('game:state', { isLaunching: false, gameRunning: false, exitCode: code });
+        if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isMinimized()) {
+          mainWindow.restore();
+        }
       }
     });
 
     isLaunching = false;
     sendToRenderer('game:state', { isLaunching: false, gameRunning: true });
 
-    if (settings.closeOnLaunch && mainWindow) {
+    if (settings.closeOnLaunch && mainWindow && !mainWindow.isDestroyed()) {
       setTimeout(() => {
-        if (mainWindow) mainWindow.minimize();
-      }, 1500);
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
+      }, 1200);
     }
 
     return { ok: true };

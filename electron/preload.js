@@ -7,7 +7,6 @@ contextBridge.exposeInMainWorld('boxLauncher', {
   saveSettings: (settings) => ipcRenderer.invoke('settings:save', settings),
   detectJava: (customPath) => ipcRenderer.invoke('java:detect', customPath),
   browseJava: () => ipcRenderer.invoke('java:browse'),
-  pingServer: (host, port) => ipcRenderer.invoke('server:ping', host, port),
   openFolder: (kind) => ipcRenderer.invoke('folder:open', kind),
   launchGame: (settings) => ipcRenderer.invoke('game:launch', settings),
   killGame: () => ipcRenderer.invoke('game:kill'),

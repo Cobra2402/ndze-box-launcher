@@ -1,83 +1,75 @@
 const fs = require('fs');
 const path = require('path');
-const { MC_VERSION, fetchJson, downloadWithRetry } = require('./mojang');
+const { fetchJson, downloadWithRetry } = require('./mojang');
 
 const CURATED_MODS = [
   {
     slug: 'fabric-api',
     name: 'Fabric API',
-    category: 'Ядро',
     badge: 'ОБЯЗАТЕЛЬНО',
     required: true,
-    description: 'Базовая библиотека Fabric для работы всех FPS и PvP-модов.'
+    description: 'Базовая библиотека Fabric для работы FPS и PvP-модов.'
   },
   {
     slug: 'sodium',
     name: 'Sodium',
-    category: 'FPS Буст',
     badge: '+300% FPS',
     required: false,
-    description: 'Лучший движок рендеринга Minecraft: стабильный высокий FPS даже в замесах.'
+    description: 'Движок рендеринга для максимального и стабильного FPS.'
   },
   {
     slug: 'lithium',
     name: 'Lithium',
-    category: 'FPS Буст',
     badge: 'ОПТИМИЗАЦИЯ',
     required: false,
-    description: 'Ускоряет физику, тики мира и работу клиента без изменения механик PvP.'
+    description: 'Ускоряет физику и тики клиента без изменения PvP.'
   },
   {
     slug: 'ferrite-core',
     name: 'FerriteCore',
-    category: 'Память',
     badge: '-45% RAM',
     required: false,
-    description: 'Резко снижает потребление оперативной памяти и убирает микрофризы.'
+    description: 'Снижает потребление памяти и убирает микрофризы.'
   },
   {
     slug: 'immediatelyfast',
     name: 'ImmediatelyFast',
-    category: 'FPS Буст',
     badge: 'HUD & ENTITIES',
     required: false,
-    description: 'Ускоряет отрисовку игроков, сундуков, голограмм, текста и интерфейса.'
+    description: 'Ускоряет отрисовку игроков, текста и интерфейса.'
   },
   {
     slug: 'entityculling',
     name: 'EntityCulling',
-    category: 'FPS Буст',
     badge: 'PVP BOOST',
     required: false,
-    description: 'Не рендерит игроков и таблички за стенами — огромный прирост FPS на спавне.'
+    description: 'Не тратит FPS на скрытых за стенами игроков.'
   },
   {
     slug: 'modmenu',
     name: 'Mod Menu',
-    category: 'Утилита',
-    badge: 'МЕНЮ МОДОВ',
+    badge: 'МЕНЮ',
     required: false,
-    description: 'Удобное меню настройки всех установленных модов прямо внутри игры.'
+    description: 'Удобная настройка модов прямо внутри игры.'
   },
   {
     slug: 'appleskin',
     name: 'AppleSkin',
-    category: 'PvP HUD',
     badge: 'PVP HUD',
     required: false,
-    description: 'Показывает насыщение и восстановление голода от золотых яблок и еды.'
+    description: 'Показывает насыщение от золотых яблок и еды.'
   }
 ];
 
-async function resolveLatestModVersion(slug) {
-  const url = `https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22${MC_VERSION}%22%5D`;
+async function resolveLatestModVersion(slug, mcVersion = '1.21.4') {
+  const url = `https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22${encodeURIComponent(mcVersion)}%22%5D`;
   const versions = await fetchJson(url);
   if (!Array.isArray(versions) || versions.length === 0) {
-    throw new Error(`Modrinth: не найдена версия 1.21.4 Fabric для ${slug}`);
+    throw new Error(`Modrinth: нет версии ${mcVersion} Fabric для ${slug}`);
   }
   const chosen = versions.find(v => v.version_type === 'release') || versions[0];
   const file = (chosen.files || []).find(f => f.primary) || chosen.files[0];
-  if (!file) throw new Error(`Modrinth: нет файла у версии ${slug}`);
+  if (!file) throw new Error(`Modrinth: нет файла у ${slug}`);
 
   return {
     slug,
@@ -89,10 +81,10 @@ async function resolveLatestModVersion(slug) {
   };
 }
 
-async function syncMods(appDataRoot, gameDir, enabledModsMap, onProgress) {
+async function syncMods(appDataRoot, gameDir, mcVersion, enabledModsMap, onProgress, onLog) {
   const modsDir = path.join(gameDir, 'mods');
-  const cacheDir = path.join(appDataRoot, 'mod-cache', MC_VERSION);
-  const manifestPath = path.join(modsDir, '.boxpvp-managed.json');
+  const cacheDir = path.join(appDataRoot, 'mod-cache', mcVersion);
+  const manifestPath = path.join(modsDir, '.ndze-managed.json');
   fs.mkdirSync(modsDir, { recursive: true });
   fs.mkdirSync(cacheDir, { recursive: true });
 
@@ -108,7 +100,6 @@ async function syncMods(appDataRoot, gameDir, enabledModsMap, onProgress) {
   const desired = CURATED_MODS.filter(m => m.required || enabledModsMap[m.slug] !== false);
   const desiredSlugs = new Set(desired.map(m => m.slug));
 
-  // Remove disabled managed mods cleanly (never touches user's own extra jars)
   for (const [slug, info] of Object.entries(previousManaged)) {
     if (!desiredSlugs.has(slug) && info && info.filename) {
       const target = path.join(modsDir, info.filename);
@@ -122,38 +113,37 @@ async function syncMods(appDataRoot, gameDir, enabledModsMap, onProgress) {
     const pct = 86 + Math.floor(((i + 1) / Math.max(1, desired.length)) * 12);
     if (onProgress) {
       onProgress({
-        stage: 'Синхронизация FPS & PvP модов...',
+        stage: `Синхронизация FPS-модов (${mcVersion})...`,
         percent: pct,
         detail: `${mod.name} (${i + 1}/${desired.length})`
       });
     }
 
-    // Reuse previously cached metadata if jar already exists in mods/
     const prev = previousManaged[mod.slug];
     if (prev && prev.filename && fs.existsSync(path.join(modsDir, prev.filename))) {
       nextManaged[mod.slug] = prev;
       continue;
     }
 
-    const resolved = await resolveLatestModVersion(mod.slug);
-    const cacheFile = path.join(cacheDir, resolved.filename);
-    await downloadWithRetry({
-      url: resolved.url,
-      dest: cacheFile,
-      sha1: resolved.sha1,
-      size: resolved.size
-    });
+    try {
+      const resolved = await resolveLatestModVersion(mod.slug, mcVersion);
+      const cacheFile = path.join(cacheDir, resolved.filename);
+      await downloadWithRetry({
+        url: resolved.url,
+        dest: cacheFile,
+        sha1: resolved.sha1,
+        size: resolved.size
+      });
 
-    // Remove old version if filename changed
-    if (prev && prev.filename && prev.filename !== resolved.filename) {
-      try { fs.unlinkSync(path.join(modsDir, prev.filename)); } catch {}
+      if (prev && prev.filename && prev.filename !== resolved.filename) {
+        try { fs.unlinkSync(path.join(modsDir, prev.filename)); } catch {}
+      }
+      fs.copyFileSync(cacheFile, path.join(modsDir, resolved.filename));
+      nextManaged[mod.slug] = { filename: resolved.filename, versionNumber: resolved.versionNumber };
+    } catch (err) {
+      if (mod.required) throw err;
+      if (onLog) onLog(`[WARN] Мод ${mod.name} пропущен для ${mcVersion}: ${err.message}`);
     }
-
-    fs.copyFileSync(cacheFile, path.join(modsDir, resolved.filename));
-    nextManaged[mod.slug] = {
-      filename: resolved.filename,
-      versionNumber: resolved.versionNumber
-    };
   }
 
   fs.writeFileSync(manifestPath, JSON.stringify(nextManaged, null, 2), 'utf8');

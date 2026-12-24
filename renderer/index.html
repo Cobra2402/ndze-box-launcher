@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru" data-theme="cyber-gold" data-bg="grid-orbs" data-glow="on">
+<html lang="ru" data-theme="cyber-gold" data-bg="clean" data-glow="off">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,40 +7,25 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Ambient Background Layers -->
-  <div class="bg-grid"></div>
-  <div class="bg-orb orb-1"></div>
-  <div class="bg-orb orb-2"></div>
-  <div class="bg-orb orb-3"></div>
-
   <div class="app-shell">
-    <!-- Custom Frameless Titlebar -->
+    <!-- Minimalist Frameless Titlebar -->
     <header class="titlebar">
       <div class="titlebar-left">
-        <div class="brand-logo">
-          <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
-            <path d="M16 2L28 9V23L16 30L4 23V9L16 2Z" stroke="currentColor" stroke-width="2.2" fill="rgba(255,196,0,0.14)"/>
-            <path d="M10 12L22 22M22 12L10 22" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-          </svg>
-        </div>
+        <span class="brand-dot"></span>
         <span class="brand-title">NDZE <span class="accent-text">BOX</span> LAUNCHER</span>
-        <span class="pill pill-version" id="appVersionPill">v2.0.0 • 1.21.4 FABRIC</span>
-        <span class="pill pill-java" id="javaStatusPill">Java: проверка...</span>
+        <span class="pill" id="appVersionPill">v2.1.0</span>
+        <span class="pill pill-java" id="javaStatusPill">Java: ...</span>
       </div>
       <div class="titlebar-controls">
-        <button class="win-btn win-btn-update" id="btnCheckUpdate" title="Проверить обновления на GitHub">↻</button>
-        <button class="win-btn" id="btnMinimize" title="Свернуть">
-          <svg width="12" height="12" viewBox="0 0 12 12"><rect x="1" y="6" width="10" height="1.5" fill="currentColor"/></svg>
-        </button>
-        <button class="win-btn win-btn-close" id="btnClose" title="Закрыть">
-          <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-        </button>
+        <button class="win-btn" id="btnCheckUpdate" title="Проверить обновления">↻</button>
+        <button class="win-btn" id="btnMinimize" title="Свернуть">—</button>
+        <button class="win-btn win-btn-close" id="btnClose" title="Закрыть">✕</button>
       </div>
     </header>
 
     <div class="main-layout">
-      <!-- Left Navigation Sidebar -->
-      <aside class="sidebar glass">
+      <!-- Slim Minimalist Sidebar -->
+      <aside class="sidebar surface">
         <div class="profile-mini" id="sidebarProfileBtn">
           <img id="miniAvatar" class="mini-avatar" alt="Skin" />
           <div class="mini-meta">
@@ -51,307 +36,238 @@
 
         <nav class="nav-list">
           <button class="nav-item active" data-tab="home">
-            <span class="nav-icon">⚔</span>
-            <span>Главная</span>
+            <span class="nav-icon">▶</span><span>Играть</span>
           </button>
           <button class="nav-item" data-tab="mods">
-            <span class="nav-icon">⚡</span>
-            <span>FPS & PvP Моды</span>
+            <span class="nav-icon">⚡</span><span>FPS Моды</span>
             <span class="nav-badge" id="modsCountBadge">8</span>
           </button>
           <button class="nav-item" data-tab="profile">
-            <span class="nav-icon">🛡</span>
-            <span>Профиль и Скин</span>
+            <span class="nav-icon">●</span><span>Профиль</span>
           </button>
           <button class="nav-item" data-tab="settings">
-            <span class="nav-icon">⚙</span>
-            <span>Настройки</span>
+            <span class="nav-icon">⚙</span><span>Настройки</span>
           </button>
           <button class="nav-item" data-tab="console">
-            <span class="nav-icon">⌘</span>
-            <span>Консоль</span>
+            <span class="nav-icon">&gt;_</span><span>Консоль</span>
           </button>
         </nav>
 
         <div class="sidebar-footer">
-          <button class="side-action" id="btnOpenGameDir">📁 Папка игры</button>
-          <button class="side-action" id="btnOpenPacksDir">🎨 Ресурспаки</button>
+          <button class="side-action" id="btnOpenGameDir">Папка игры</button>
+          <button class="side-action" id="btnOpenPacksDir">Ресурспаки</button>
         </div>
       </aside>
 
-      <!-- Main Tab Viewport -->
+      <!-- Main Viewport -->
       <main class="content">
-        <!-- TAB 1: HOME -->
+        <!-- TAB 1: MINIMALIST HOME -->
         <section class="tab-panel active" id="tab-home">
-          <div class="update-banner glass hidden" id="updateBanner">
+          <!-- In-Launcher Update Banner -->
+          <div class="update-banner surface hidden" id="updateBanner">
             <div class="update-info">
-              <span class="tag-glow">НОВАЯ ВЕРСИЯ</span>
-              <span id="updateBannerText">Доступно обновление NDZE Box Launcher!</span>
+              <span class="tag-accent">ОБНОВЛЕНИЕ</span>
+              <span id="updateBannerText">Доступна новая версия NDZE Box Launcher!</span>
             </div>
-            <button class="btn-play small" id="btnInstallUpdate" style="margin-top:0;">⬇ Обновить</button>
-          </div>
-          <div class="hero-card glass">
-            <div class="hero-badge-row">
-              <span class="tag-glow">★ NDZE BOX • ОФИЦИАЛЬНЫЙ КЛИЕНТ</span>
-              <button class="tag-ip" id="btnCopyIp" title="Нажмите, чтобы скопировать IP">🌐 mc.ndze.com (копировать)</button>
-              <span class="tag-soft">SODIUM + LITHIUM + FERRITECORE</span>
-            </div>
-            <h1 class="hero-title">NDZE <span class="accent-text">BOX</span> LAUNCHER</h1>
-            <p class="hero-desc">
-              Мгновенное подключение к серверу <strong>mc.ndze.com</strong> в 1 клик без главного меню.
-              Авто-установка Minecraft 1.21.4 Fabric, проверенного FPS-пака и оптимальных настроек без рекламы.
-            </p>
-            <div class="hero-stats-row">
-              <div class="stat-chip">
-                <span class="stat-label">Сборка</span>
-                <span class="stat-val">Fabric 1.21.4</span>
-              </div>
-              <div class="stat-chip">
-                <span class="stat-label">FPS-моды</span>
-                <span class="stat-val" id="heroModsStat">8 активно</span>
-              </div>
-              <div class="stat-chip">
-                <span class="stat-label">Память</span>
-                <span class="stat-val" id="heroRamStat">3072 MB</span>
-              </div>
-              <div class="stat-chip">
-                <span class="stat-label">Авто-вход</span>
-                <span class="stat-val" id="heroAutoStat">ВКЛ</span>
-              </div>
-            </div>
+            <button class="btn-play compact" id="btnInstallUpdate">⬇ Обновить</button>
           </div>
 
-          <div class="home-grid">
-            <!-- Quick Account & Highlights -->
-            <div class="card glass quick-card">
-              <div class="card-head">
-                <h3>Быстрый старт</h3>
-                <span class="pill-mini">БЕЗ РЕКЛАМЫ</span>
+          <!-- Clean Hero -->
+          <div class="hero-card surface">
+            <div class="hero-top-row">
+              <h1 class="hero-title">NDZE <span class="accent-text">BOX</span></h1>
+              <button class="tag-ip" id="btnCopyIp" title="Нажмите, чтобы скопировать IP">mc.ndze.com</button>
+            </div>
+            <p class="hero-desc">
+              Быстрый минималистичный PvP-клиент с Fabric, FPS-паком и авто-входом на <strong>mc.ndze.com</strong>.
+            </p>
+          </div>
+
+          <!-- Version Picker + Nickname -->
+          <div class="home-controls surface">
+            <div class="control-group">
+              <div class="control-head">
+                <label class="field-label">Версия Minecraft (Fabric)</label>
+                <span class="muted-small" id="versionJavaHint">Java 21 • FPS-пак готов</span>
               </div>
-              <label class="field-label" for="homeUsername">Никнейм в игре</label>
-              <div class="inline-row">
+              <div class="version-grid" id="versionGrid"></div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="nick-row">
+              <div class="nick-input-wrap">
+                <label class="field-label" for="homeUsername">Никнейм</label>
                 <input type="text" id="homeUsername" class="input-field" maxlength="16" placeholder="Введите ник..." />
               </div>
-              <div class="feature-list">
-                <div class="feature-item"><span class="accent-text">✔</span> Авто-подключение прямо на <strong>mc.ndze.com</strong></div>
-                <div class="feature-item"><span class="accent-text">✔</span> Встроенный FPS-пак: Sodium, Lithium, FerriteCore, ImmediatelyFast</div>
-                <div class="feature-item"><span class="accent-text">✔</span> Изолированная папка — не ломает ваш обычный .minecraft</div>
+              <div class="quick-pills">
+                <span class="mini-chip">RAM: <strong id="heroRamStat">3072 MB</strong></span>
+                <span class="mini-chip">Моды: <strong id="heroModsStat">8</strong></span>
+                <span class="mini-chip">Авто-вход: <strong id="heroAutoStat">ВКЛ</strong></span>
               </div>
             </div>
           </div>
 
-          <!-- Launch Dock -->
-          <div class="launch-dock glass">
+          <!-- Bottom Launch Bar -->
+          <div class="launch-dock surface">
             <div class="progress-area">
               <div class="progress-top">
-                <span class="progress-stage" id="progressStage">Готов к запуску Minecraft 1.21.4 Fabric</span>
-                <span class="progress-detail" id="progressDetail">Нажмите «В БОЙ» для автоматической установки и входа</span>
+                <span class="progress-stage" id="progressStage">Готов к запуску</span>
+                <span class="progress-detail" id="progressDetail">Minecraft 1.21.4 Fabric → mc.ndze.com</span>
               </div>
               <div class="progress-track">
                 <div class="progress-fill" id="progressFill" style="width: 0%;"></div>
               </div>
             </div>
             <div class="launch-actions">
-              <button class="btn-stop hidden" id="btnKillGame">■ Остановить</button>
+              <button class="btn-stop hidden" id="btnKillGame">Стоп</button>
               <button class="btn-play" id="btnPlay">
-                <span class="play-icon">⚔</span>
-                <span id="playBtnText">В БОЙ • ИГРАТЬ</span>
+                <span id="playBtnText">ИГРАТЬ</span>
               </button>
             </div>
           </div>
         </section>
 
-        <!-- TAB 2: FPS & PVP MODS -->
+        <!-- TAB 2: FPS MODS -->
         <section class="tab-panel" id="tab-mods">
           <div class="panel-header">
             <div>
-              <h2>FPS &amp; PvP Моды (Fabric 1.21.4)</h2>
-              <p class="panel-sub">Официальные сборки с Modrinth API. Отключённые моды автоматически убираются при запуске.</p>
+              <h2>FPS &amp; PvP Моды</h2>
+              <p class="panel-sub" id="modsSubtitle">Устанавливаются отдельно для каждой версии (1.21.4 / 1.21.11 / 26.3)</p>
             </div>
             <div class="header-actions">
-              <button class="btn-secondary" id="btnMaxFpsPreset">⚡ Включить всё (Max FPS)</button>
-              <button class="btn-secondary" id="btnOpenModsDir">📁 Папка mods</button>
+              <button class="btn-secondary" id="btnMaxFpsPreset">Включить всё</button>
+              <button class="btn-secondary" id="btnOpenModsDir">Папка mods</button>
             </div>
           </div>
           <div class="mods-grid" id="modsGrid"></div>
         </section>
 
-        <!-- TAB 3: PROFILE & SKIN -->
+        <!-- TAB 3: PROFILE -->
         <section class="tab-panel" id="tab-profile">
           <div class="panel-header">
             <div>
               <h2>Профиль игрока</h2>
-              <p class="panel-sub">Настройте никнейм для игры на сервере и посмотрите предпросмотр скина.</p>
+              <p class="panel-sub">Никнейм и оффлайн UUID для mc.ndze.com</p>
             </div>
           </div>
           <div class="profile-layout">
-            <div class="card glass skin-preview-card">
+            <div class="card surface skin-preview-card">
               <div class="skin-stage">
                 <img id="profileSkinImg" class="skin-body-img" alt="Player Skin" />
               </div>
-              <div class="skin-caption" id="profileSkinCaption">Предпросмотр скина</div>
+              <div class="skin-caption" id="profileSkinCaption">Игрок</div>
             </div>
-            <div class="card glass profile-form-card">
-              <h3>Данные аккаунта</h3>
-              <label class="field-label" for="profileUsername">Никнейм (3–16 символов: A-Z, 0-9, _)</label>
+            <div class="card surface">
+              <h3>Аккаунт</h3>
+              <label class="field-label" for="profileUsername">Никнейм (A-Z, 0-9, _)</label>
               <input type="text" id="profileUsername" class="input-field" maxlength="16" />
 
-              <label class="field-label" style="margin-top: 16px;">Оффлайн UUID (совпадает с Paper / Spigot)</label>
-              <div class="uuid-box" id="profileUuid">—</div>
+              <label class="field-label" style="margin-top: 10px;">UUID</label>
+              <div class="mono-box" id="profileUuid">—</div>
 
-              <div class="info-note">
-                Лаунчер автоматически генерирует стандартный <code>OfflinePlayer</code> UUID, поэтому ваша статистика,
-                ранг, монеты и права OP на BoxPvP сервере полностью сохраняются.
-              </div>
-              <button class="btn-play small" id="btnSaveProfile">Сохранить профиль</button>
+              <button class="btn-play compact" id="btnSaveProfile" style="margin-top: 12px;">Сохранить</button>
             </div>
           </div>
         </section>
 
-        <!-- TAB 4: SETTINGS -->
+        <!-- TAB 4: SETTINGS & UPDATES -->
         <section class="tab-panel" id="tab-settings">
           <div class="panel-header">
             <div>
-              <h2>Настройки клиента</h2>
-              <p class="panel-sub">Тонкая настройка памяти, JVM-флагов, разрешения окна и визуальной темы лаунчера.</p>
+              <h2>Настройки и обновления</h2>
+              <p class="panel-sub">Оптимизация памяти, темы оформления и обновление лаунчера из GitHub</p>
             </div>
           </div>
 
           <div class="settings-grid">
-            <div class="card glass">
-              <h3>Оперативная память (RAM)</h3>
+            <!-- RAM & JVM -->
+            <div class="card surface">
+              <h3>Память (RAM) и JVM</h3>
               <div class="ram-header">
                 <span class="ram-current" id="ramValueLabel">3072 MB</span>
-                <span class="pill-mini" id="ramRecLabel">Рекомендуемо: 3072 MB</span>
+                <span class="mini-chip" id="ramRecLabel">Рек: 3072 MB</span>
               </div>
               <input type="range" id="ramSlider" min="1536" max="8192" step="512" value="3072" class="slider" />
-              <div class="ram-meta" id="sysRamInfo">Всего на ПК: —</div>
+              <div class="muted-small" id="sysRamInfo">ПК: —</div>
 
-              <h3 style="margin-top: 22px;">Профиль оптимизации JVM</h3>
               <div class="preset-row" id="jvmPresetRow">
-                <button class="preset-btn active" data-preset="pvp-g1gc">
-                  <strong>PvP G1GC</strong>
-                  <span>Минимум фризов</span>
-                </button>
-                <button class="preset-btn" data-preset="zgc">
-                  <strong>ZGC Ultra</strong>
-                  <span>Java 21 Low Latency</span>
-                </button>
-                <button class="preset-btn" data-preset="low-ram">
-                  <strong>Low RAM</strong>
-                  <span>Для слабых ПК</span>
-                </button>
+                <button class="preset-btn active" data-preset="pvp-g1gc"><strong>PvP G1GC</strong><span>Без фризов</span></button>
+                <button class="preset-btn" data-preset="zgc"><strong>ZGC</strong><span>Low Latency</span></button>
+                <button class="preset-btn" data-preset="low-ram"><strong>Low RAM</strong><span>Слабый ПК</span></button>
               </div>
             </div>
 
-            <div class="card glass">
-              <h3>Запуск и окно игры</h3>
+            <!-- Launch Options -->
+            <div class="card surface">
+              <h3>Запуск игры</h3>
               <div class="switch-row">
-                <div>
-                  <div class="switch-title">Авто-вход на mc.ndze.com</div>
-                  <div class="switch-sub">Сразу подключать к mc.ndze.com без главного меню</div>
-                </div>
-                <label class="switch">
-                  <input type="checkbox" id="chkAutoConnect" />
-                  <span class="switch-slider"></span>
-                </label>
+                <div><div class="switch-title">Авто-вход на mc.ndze.com</div></div>
+                <label class="switch"><input type="checkbox" id="chkAutoConnect" /><span class="switch-slider"></span></label>
               </div>
               <div class="switch-row">
-                <div>
-                  <div class="switch-title">Сворачивать лаунчер при запуске</div>
-                  <div class="switch-sub">Освобождает экран после старта игры</div>
-                </div>
-                <label class="switch">
-                  <input type="checkbox" id="chkCloseOnLaunch" />
-                  <span class="switch-slider"></span>
-                </label>
+                <div><div class="switch-title">Сворачивать при запуске (меньше нагрузки)</div></div>
+                <label class="switch"><input type="checkbox" id="chkCloseOnLaunch" /><span class="switch-slider"></span></label>
               </div>
               <div class="switch-row">
-                <div>
-                  <div class="switch-title">Полноэкранный режим</div>
-                  <div class="switch-sub">Запускать Minecraft сразу в Fullscreen</div>
-                </div>
-                <label class="switch">
-                  <input type="checkbox" id="chkFullscreen" />
-                  <span class="switch-slider"></span>
-                </label>
+                <div><div class="switch-title">Полноэкранный режим</div></div>
+                <label class="switch"><input type="checkbox" id="chkFullscreen" /><span class="switch-slider"></span></label>
               </div>
-
-              <label class="field-label" style="margin-top: 14px;">Разрешение окна</label>
-              <select id="selResolution" class="input-field">
+              <select id="selResolution" class="input-field" style="margin-top: 6px;">
                 <option value="1280x720">1280 × 720 (HD)</option>
                 <option value="1600x900">1600 × 900 (HD+)</option>
                 <option value="1920x1080">1920 × 1080 (Full HD)</option>
-                <option value="2560x1440">2560 × 1440 (2K QHD)</option>
+                <option value="2560x1440">2560 × 1440 (2K)</option>
               </select>
             </div>
 
-            <div class="card glass">
-              <h3>Java 21 Runtime</h3>
-              <div class="java-path-box" id="javaPathDisplay">Авто-определение...</div>
-              <div class="inline-row" style="margin-top: 12px;">
-                <button class="btn-secondary" id="btnAutoJava">↻ Авто-поиск</button>
-                <button class="btn-secondary" id="btnBrowseJava">📂 Выбрать java.exe</button>
+            <!-- Updates via Launcher -->
+            <div class="card surface">
+              <h3>Обновление лаунчера</h3>
+              <div class="muted-small" id="updateSettingsStatus">Текущая версия: v2.1.0 • Проверка GitHub...</div>
+              <div class="inline-row">
+                <button class="btn-secondary" id="btnSettingsCheckUpdate">↻ Проверить</button>
+                <button class="btn-play compact hidden" id="btnSettingsInstallUpdate">⬇ Обновить</button>
+              </div>
+              <div class="muted-small" id="gameDirNote">Папка: —</div>
+            </div>
+
+            <!-- Java Runtime -->
+            <div class="card surface">
+              <h3>Java Runtime (21 / 25 авто)</h3>
+              <div class="mono-box small" id="javaPathDisplay">Авто-определение...</div>
+              <div class="inline-row">
+                <button class="btn-secondary" id="btnAutoJava">Авто-поиск</button>
+                <button class="btn-secondary" id="btnBrowseJava">Выбрать java.exe</button>
               </div>
             </div>
 
-            <div class="card glass theme-card-wide">
-              <h3>Оформление и темы (10 стилей)</h3>
+            <!-- 10 Minimalist Themes -->
+            <div class="card surface theme-card-wide">
+              <h3>Оформление (10 тем)</h3>
               <div class="theme-row" id="themeRow">
-                <button class="theme-chip active" data-theme-pick="cyber-gold">
-                  <span class="swatch swatch-gold"></span> Кибер-Золото
-                </button>
-                <button class="theme-chip" data-theme-pick="neon-cyan">
-                  <span class="swatch swatch-cyan"></span> Неон-Циан
-                </button>
-                <button class="theme-chip" data-theme-pick="crimson-pvp">
-                  <span class="swatch swatch-crimson"></span> Алый PvP
-                </button>
-                <button class="theme-chip" data-theme-pick="emerald-matrix">
-                  <span class="swatch swatch-emerald"></span> Изумруд
-                </button>
-                <button class="theme-chip" data-theme-pick="amethyst-void">
-                  <span class="swatch swatch-amethyst"></span> Ультрафиолет
-                </button>
-                <button class="theme-chip" data-theme-pick="sakura-pink">
-                  <span class="swatch swatch-sakura"></span> Сакура
-                </button>
-                <button class="theme-chip" data-theme-pick="arctic-ice">
-                  <span class="swatch swatch-arctic"></span> Арктика
-                </button>
-                <button class="theme-chip" data-theme-pick="inferno-lava">
-                  <span class="swatch swatch-lava"></span> Лава
-                </button>
-                <button class="theme-chip" data-theme-pick="netherite-dark">
-                  <span class="swatch swatch-netherite"></span> Незерит
-                </button>
-                <button class="theme-chip" data-theme-pick="stealth-mono">
-                  <span class="swatch swatch-mono"></span> Монохром
-                </button>
+                <button class="theme-chip active" data-theme-pick="cyber-gold"><span class="swatch swatch-gold"></span>Золото</button>
+                <button class="theme-chip" data-theme-pick="neon-cyan"><span class="swatch swatch-cyan"></span>Циан</button>
+                <button class="theme-chip" data-theme-pick="crimson-pvp"><span class="swatch swatch-crimson"></span>Алый</button>
+                <button class="theme-chip" data-theme-pick="emerald-matrix"><span class="swatch swatch-emerald"></span>Изумруд</button>
+                <button class="theme-chip" data-theme-pick="amethyst-void"><span class="swatch swatch-amethyst"></span>Аметист</button>
+                <button class="theme-chip" data-theme-pick="sakura-pink"><span class="swatch swatch-sakura"></span>Сакура</button>
+                <button class="theme-chip" data-theme-pick="arctic-ice"><span class="swatch swatch-arctic"></span>Арктика</button>
+                <button class="theme-chip" data-theme-pick="inferno-lava"><span class="swatch swatch-lava"></span>Лава</button>
+                <button class="theme-chip" data-theme-pick="netherite-dark"><span class="swatch swatch-netherite"></span>Незерит</button>
+                <button class="theme-chip" data-theme-pick="stealth-mono"><span class="swatch swatch-mono"></span>Моно</button>
               </div>
-
               <div class="style-controls-row">
-                <div class="style-block">
-                  <label class="field-label">Стиль фона</label>
-                  <div class="bg-style-row" id="bgStyleRow">
-                    <button class="btn-mini bg-chip active" data-bg-pick="grid-orbs">Сетка + Неон</button>
-                    <button class="btn-mini bg-chip" data-bg-pick="aurora">Аврора</button>
-                    <button class="btn-mini bg-chip" data-bg-pick="clean">Чистый тёмный</button>
-                  </div>
+                <div class="bg-style-row" id="bgStyleRow">
+                  <button class="btn-mini bg-chip active" data-bg-pick="clean">Чистый (0 лагов)</button>
+                  <button class="btn-mini bg-chip" data-bg-pick="grid">Сетка</button>
+                  <button class="btn-mini bg-chip" data-bg-pick="gradient">Градиент</button>
                 </div>
-                <div class="switch-row" style="border-bottom: none; padding: 0;">
-                  <div>
-                    <div class="switch-title">Неоновое свечение</div>
-                    <div class="switch-sub">Мягкая подсветка кнопок и фона</div>
-                  </div>
-                  <label class="switch">
-                    <input type="checkbox" id="chkNeonGlow" checked />
-                    <span class="switch-slider"></span>
-                  </label>
+                <div class="switch-row" style="border:none; padding:0;">
+                  <div class="switch-title">Лёгкая подсветка</div>
+                  <label class="switch"><input type="checkbox" id="chkNeonGlow" /><span class="switch-slider"></span></label>
                 </div>
               </div>
-
-              <div class="info-note" id="gameDirNote">Папка игры: —</div>
             </div>
           </div>
         </section>
@@ -360,23 +276,21 @@
         <section class="tab-panel" id="tab-console">
           <div class="panel-header">
             <div>
-              <h2>Живая консоль запуска</h2>
-              <p class="panel-sub">Диагностика загрузки, Fabric Loader и вывод клиента Minecraft в реальном времени.</p>
+              <h2>Консоль</h2>
+              <p class="panel-sub">Логи загрузки и работы Minecraft</p>
             </div>
             <div class="header-actions">
-              <button class="btn-secondary" id="btnCopyLogs">📋 Копировать</button>
-              <button class="btn-secondary" id="btnClearLogs">✕ Очистить</button>
+              <button class="btn-secondary" id="btnCopyLogs">Копировать</button>
+              <button class="btn-secondary" id="btnClearLogs">Очистить</button>
             </div>
           </div>
-          <div class="console-box glass" id="consoleOutput"></div>
+          <div class="console-box surface" id="consoleOutput"></div>
         </section>
       </main>
     </div>
   </div>
 
-  <!-- Toast Notification -->
   <div class="toast hidden" id="toast"></div>
-
   <script src="app.js"></script>
 </body>
 </html>

@@ -4,15 +4,17 @@ const crypto = require('crypto');
 const https = require('https');
 const http = require('http');
 
-const MC_VERSION = '1.21.4';
 const MANIFEST_URL = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
-const FABRIC_LOADER_URL = `https://meta.fabricmc.net/v2/versions/loader/${MC_VERSION}`;
+const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 24 });
+const httpAgent = new http.Agent({ keepAlive: true, maxSockets: 24 });
 
 function fetchJson(url) {
   return new Promise((resolve, reject) => {
-    const client = url.startsWith('https') ? https : http;
+    const isHttps = url.startsWith('https');
+    const client = isHttps ? https : http;
     const req = client.get(url, {
-      headers: { 'User-Agent': 'BoxPvPLauncher/2.0' },
+      agent: isHttps ? httpsAgent : httpAgent,
+      headers: { 'User-Agent': 'NDZEBoxLauncher/2.1' },
       timeout: 20000
     }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
@@ -46,16 +48,23 @@ function sha1File(filePath) {
   });
 }
 
-async function isFileValid(filePath, expectedSha1, expectedSize) {
+function isQuickCached(filePath, expectedSize) {
   if (!fs.existsSync(filePath)) return false;
   try {
     const stat = fs.statSync(filePath);
-    if (expectedSize && stat.size !== expectedSize) return false;
-    if (expectedSha1) {
-      const actual = await sha1File(filePath);
-      return actual.toLowerCase() === expectedSha1.toLowerCase();
-    }
+    if (expectedSize) return stat.size === expectedSize;
     return stat.size > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function isFileValidStrict(filePath, expectedSha1, expectedSize) {
+  if (!isQuickCached(filePath, expectedSize)) return false;
+  if (!expectedSha1) return true;
+  try {
+    const actual = await sha1File(filePath);
+    return actual.toLowerCase() === expectedSha1.toLowerCase();
   } catch {
     return false;
   }
@@ -65,10 +74,12 @@ function downloadFileOnce(url, destPath) {
   return new Promise((resolve, reject) => {
     fs.mkdirSync(path.dirname(destPath), { recursive: true });
     const tmpPath = destPath + '.tmp';
-    const client = url.startsWith('https') ? https : http;
+    const isHttps = url.startsWith('https');
+    const client = isHttps ? https : http;
 
     const req = client.get(url, {
-      headers: { 'User-Agent': 'BoxPvPLauncher/2.0' },
+      agent: isHttps ? httpsAgent : httpAgent,
+      headers: { 'User-Agent': 'NDZEBoxLauncher/2.1' },
       timeout: 30000
     }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
@@ -86,7 +97,7 @@ function downloadFileOnce(url, destPath) {
           try {
             fs.renameSync(tmpPath, destPath);
             resolve();
-          } catch (err) {
+          } catch {
             try { fs.copyFileSync(tmpPath, destPath); fs.unlinkSync(tmpPath); resolve(); }
             catch (e2) { reject(e2); }
           }
@@ -111,22 +122,23 @@ function downloadFileOnce(url, destPath) {
 }
 
 async function downloadWithRetry(task, retries = 3) {
-  if (await isFileValid(task.dest, task.sha1, task.size)) {
-    return false; // already cached
+  // Fast cache check (size match avoids hashing 1000+ files on every launch!)
+  if (isQuickCached(task.dest, task.size)) {
+    return false;
   }
   let lastErr;
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
       await downloadFileOnce(task.url, task.dest);
       if (task.sha1) {
-        const ok = await isFileValid(task.dest, task.sha1, task.size);
+        const ok = await isFileValidStrict(task.dest, task.sha1, task.size);
         if (!ok) throw new Error(`SHA1 mismatch for ${path.basename(task.dest)}`);
       }
       return true;
     } catch (err) {
       lastErr = err;
       if (attempt < retries) {
-        await new Promise(r => setTimeout(r, 400 * attempt));
+        await new Promise(r => setTimeout(r, 350 * attempt));
       }
     }
   }
@@ -159,15 +171,9 @@ function ruleAllowsWindows(rules) {
   let allowed = false;
   for (const rule of rules) {
     let matches = true;
-    if (rule.os && rule.os.name && rule.os.name !== 'windows') {
-      matches = false;
-    }
-    if (rule.features) {
-      matches = false;
-    }
-    if (matches) {
-      allowed = rule.action === 'allow';
-    }
+    if (rule.os && rule.os.name && rule.os.name !== 'windows') matches = false;
+    if (rule.features) matches = false;
+    if (matches) allowed = rule.action === 'allow';
   }
   return allowed;
 }
@@ -187,19 +193,19 @@ function mavenGroupArtifactKey(name) {
   return `${parts[0]}:${parts[1]}${classifier}`;
 }
 
-async function resolveMetadata(gameDir) {
-  const versionDir = path.join(gameDir, 'versions', MC_VERSION);
+async function resolveMetadata(sharedDir, mcVersion = '1.21.4') {
+  const versionDir = path.join(sharedDir, 'versions', mcVersion);
   fs.mkdirSync(versionDir, { recursive: true });
-  const mcMetaPath = path.join(versionDir, `${MC_VERSION}.json`);
-  const fabricMetaPath = path.join(versionDir, `fabric-${MC_VERSION}.json`);
+  const mcMetaPath = path.join(versionDir, `${mcVersion}.json`);
+  const fabricMetaPath = path.join(versionDir, `fabric-${mcVersion}.json`);
 
   let mcMeta;
   if (fs.existsSync(mcMetaPath)) {
     mcMeta = JSON.parse(fs.readFileSync(mcMetaPath, 'utf8'));
   } else {
     const manifest = await fetchJson(MANIFEST_URL);
-    const entry = manifest.versions.find(v => v.id === MC_VERSION);
-    if (!entry) throw new Error(`Minecraft ${MC_VERSION} not found in Mojang manifest`);
+    const entry = manifest.versions.find(v => v.id === mcVersion);
+    if (!entry) throw new Error(`Minecraft ${mcVersion} не найдена в манифесте Mojang`);
     mcMeta = await fetchJson(entry.url);
     fs.writeFileSync(mcMetaPath, JSON.stringify(mcMeta, null, 2), 'utf8');
   }
@@ -208,34 +214,33 @@ async function resolveMetadata(gameDir) {
   if (fs.existsSync(fabricMetaPath)) {
     fabricMeta = JSON.parse(fs.readFileSync(fabricMetaPath, 'utf8'));
   } else {
-    const loaders = await fetchJson(FABRIC_LOADER_URL);
+    const loaders = await fetchJson(`https://meta.fabricmc.net/v2/versions/loader/${encodeURIComponent(mcVersion)}`);
     const stable = loaders.find(l => l.loader && l.loader.stable) || loaders[0];
-    if (!stable) throw new Error(`No Fabric loader found for ${MC_VERSION}`);
+    if (!stable) throw new Error(`Fabric Loader для ${mcVersion} не найден`);
     const loaderVersion = stable.loader.version;
-    fabricMeta = await fetchJson(`https://meta.fabricmc.net/v2/versions/loader/${MC_VERSION}/${loaderVersion}/profile/json`);
+    fabricMeta = await fetchJson(`https://meta.fabricmc.net/v2/versions/loader/${encodeURIComponent(mcVersion)}/${loaderVersion}/profile/json`);
     fs.writeFileSync(fabricMetaPath, JSON.stringify(fabricMeta, null, 2), 'utf8');
   }
 
   return { mcMeta, fabricMeta };
 }
 
-async function ensureMinecraftAndFabric(gameDir, onProgress) {
+async function ensureMinecraftAndFabric(sharedDir, mcVersion, onProgress) {
   const report = (stage, percent, detail) => {
     if (onProgress) onProgress({ stage, percent, detail });
   };
 
-  report('Проверка версий Minecraft 1.21.4 + Fabric...', 5, 'Загрузка метаданных');
-  const { mcMeta, fabricMeta } = await resolveMetadata(gameDir);
+  report(`Проверка Minecraft ${mcVersion} + Fabric...`, 28, 'Метаданные');
+  const { mcMeta, fabricMeta } = await resolveMetadata(sharedDir, mcVersion);
 
-  const librariesDir = path.join(gameDir, 'libraries');
-  const assetsDir = path.join(gameDir, 'assets');
-  const nativesDir = path.join(gameDir, 'versions', MC_VERSION, 'natives');
+  const librariesDir = path.join(sharedDir, 'libraries');
+  const assetsDir = path.join(sharedDir, 'assets');
+  const nativesDir = path.join(sharedDir, 'versions', mcVersion, 'natives');
   fs.mkdirSync(librariesDir, { recursive: true });
   fs.mkdirSync(path.join(assetsDir, 'indexes'), { recursive: true });
   fs.mkdirSync(path.join(assetsDir, 'objects'), { recursive: true });
   fs.mkdirSync(nativesDir, { recursive: true });
 
-  // 1. Collect Libraries (deduplicating by group:artifact, Fabric overrides Mojang!)
   const classpathMap = new Map();
   const downloadTasks = [];
 
@@ -244,15 +249,10 @@ async function ensureMinecraftAndFabric(gameDir, onProgress) {
     const artifact = lib.downloads && lib.downloads.artifact;
     if (artifact && artifact.url && artifact.path) {
       const dest = path.join(librariesDir, artifact.path);
-      const key = mavenGroupArtifactKey(lib.name);
-      classpathMap.set(key, dest);
-      downloadTasks.push({
-        url: artifact.url,
-        dest,
-        sha1: artifact.sha1,
-        size: artifact.size,
-        label: path.basename(dest)
-      });
+      classpathMap.set(mavenGroupArtifactKey(lib.name), dest);
+      if (!isQuickCached(dest, artifact.size)) {
+        downloadTasks.push({ url: artifact.url, dest, sha1: artifact.sha1, size: artifact.size, label: path.basename(dest) });
+      }
     }
   }
 
@@ -261,34 +261,31 @@ async function ensureMinecraftAndFabric(gameDir, onProgress) {
     const rel = mavenToRelativePath(lib.name);
     const baseUrl = (lib.url || 'https://maven.fabricmc.net/').replace(/\/?$/, '/');
     const dest = path.join(librariesDir, rel);
-    const key = mavenGroupArtifactKey(lib.name);
-    classpathMap.set(key, dest);
+    classpathMap.set(mavenGroupArtifactKey(lib.name), dest);
+    if (!isQuickCached(dest, lib.size || null)) {
+      downloadTasks.push({ url: baseUrl + rel, dest, sha1: lib.sha1 || null, size: lib.size || null, label: path.basename(dest) });
+    }
+  }
+
+  const clientJarPath = path.join(sharedDir, 'versions', mcVersion, `${mcVersion}.jar`);
+  if (!isQuickCached(clientJarPath, mcMeta.downloads.client.size)) {
     downloadTasks.push({
-      url: baseUrl + rel,
-      dest,
-      sha1: lib.sha1 || null,
-      size: lib.size || null,
-      label: path.basename(dest)
+      url: mcMeta.downloads.client.url,
+      dest: clientJarPath,
+      sha1: mcMeta.downloads.client.sha1,
+      size: mcMeta.downloads.client.size,
+      label: `minecraft-${mcVersion}.jar`
     });
   }
 
-  // 2. Client JAR
-  const clientJarPath = path.join(gameDir, 'versions', MC_VERSION, `${MC_VERSION}.jar`);
-  downloadTasks.push({
-    url: mcMeta.downloads.client.url,
-    dest: clientJarPath,
-    sha1: mcMeta.downloads.client.sha1,
-    size: mcMeta.downloads.client.size,
-    label: `minecraft-${MC_VERSION}.jar`
-  });
+  if (downloadTasks.length > 0) {
+    report(`Загрузка библиотек ${mcVersion}...`, 32, `Файлов: ${downloadTasks.length}`);
+    await runPool(downloadTasks, 12, (done, total, item) => {
+      const pct = 32 + Math.floor((done / Math.max(1, total)) * 28);
+      report(`Загрузка клиента ${mcVersion}...`, pct, `${done}/${total} • ${item.label}`);
+    });
+  }
 
-  report('Загрузка клиента и библиотек Fabric...', 12, `Файлов: ${downloadTasks.length}`);
-  await runPool(downloadTasks, 10, (done, total, item) => {
-    const pct = 12 + Math.floor((done / Math.max(1, total)) * 38);
-    report('Загрузка клиента и библиотек...', pct, `${done}/${total} • ${item.label}`);
-  });
-
-  // 3. Asset Index & Objects
   const assetIndexInfo = mcMeta.assetIndex;
   const assetIndexPath = path.join(assetsDir, 'indexes', `${assetIndexInfo.id}.json`);
   await downloadWithRetry({
@@ -299,17 +296,11 @@ async function ensureMinecraftAndFabric(gameDir, onProgress) {
   });
 
   const assetIndex = JSON.parse(fs.readFileSync(assetIndexPath, 'utf8'));
-  const assetEntries = Object.entries(assetIndex.objects || {});
   const assetTasks = [];
-  for (const [, obj] of assetEntries) {
+  for (const [, obj] of Object.entries(assetIndex.objects || {})) {
     const prefix = obj.hash.substring(0, 2);
     const dest = path.join(assetsDir, 'objects', prefix, obj.hash);
-    // Quick size check before adding to pool to make cached launches nearly instant
-    if (fs.existsSync(dest)) {
-      try {
-        if (fs.statSync(dest).size === obj.size) continue;
-      } catch {}
-    }
+    if (isQuickCached(dest, obj.size)) continue;
     assetTasks.push({
       url: `https://resources.download.minecraft.net/${prefix}/${obj.hash}`,
       dest,
@@ -320,31 +311,30 @@ async function ensureMinecraftAndFabric(gameDir, onProgress) {
   }
 
   if (assetTasks.length > 0) {
-    report('Загрузка ресурсов игры (звуки, языки)...', 52, `Осталось: ${assetTasks.length}`);
-    await runPool(assetTasks, 16, (done, total) => {
-      const pct = 52 + Math.floor((done / Math.max(1, total)) * 33);
-      if (done % 10 === 0 || done === total) {
+    report('Загрузка ресурсов игры...', 62, `Осталось: ${assetTasks.length}`);
+    await runPool(assetTasks, 18, (done, total) => {
+      if (done % 12 === 0 || done === total) {
+        const pct = 62 + Math.floor((done / Math.max(1, total)) * 23);
         report('Загрузка ресурсов Minecraft...', pct, `${done}/${total} файлов`);
       }
     });
   } else {
-    report('Ресурсы Minecraft проверены!', 85, 'Все файлы в кэше');
+    report(`Клиент ${mcVersion} в кэше`, 85, 'Мгновенный запуск');
   }
 
-  const classpath = [...classpathMap.values(), clientJarPath];
   return {
-    mcVersion: MC_VERSION,
+    mcVersion,
+    requiredJavaMajor: mcMeta.javaVersion?.majorVersion || 21,
     fabricVersionId: fabricMeta.id,
     mainClass: fabricMeta.mainClass || 'net.fabricmc.loader.impl.launch.knot.KnotClient',
     assetIndexId: assetIndexInfo.id,
     assetsDir,
     nativesDir,
-    classpath
+    classpath: [...classpathMap.values(), clientJarPath]
   };
 }
 
 module.exports = {
-  MC_VERSION,
   fetchJson,
   downloadWithRetry,
   resolveMetadata,

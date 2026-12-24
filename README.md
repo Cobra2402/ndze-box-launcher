@@ -1,20 +1,12 @@
-# NDZE Box Launcher
+# NDZE Box Launcher v2.1.0
 
-Официальный PvP-лаунчер для сервера **`mc.ndze.com`** (Minecraft **1.21.4 Fabric** + FPS-пак + авто-подключение в 1 клик).
+Быстрый минималистичный PvP-лаунчер для сервера **`mc.ndze.com`** с поддержкой **1.21.4**, **1.21.11** и **26.3** (Fabric + FPS-пак).
 
 ## Скачать установщик
-Перейдите в раздел **[Releases](https://github.com/Cobra2402/ndze-box-launcher/releases/latest)** и скачайте **`NDZE-Box-Launcher-Setup-*.exe`**.
+**[Releases → NDZE-Box-Launcher-Setup-2.1.0.exe](https://github.com/Cobra2402/ndze-box-launcher/releases/latest)**
 
-## Возможности
-- **Авто-подключение к `mc.ndze.com`** (`--quickPlayMultiplayer mc.ndze.com:25565`) без главного меню.
-- **Авто-установка Minecraft 1.21.4 + Fabric Loader** с проверкой SHA1 и кэшированием.
-- **Встроенный FPS & PvP пак с Modrinth API**: `Fabric API`, `Sodium`, `Lithium`, `FerriteCore`, `ImmediatelyFast`, `EntityCulling`, `Mod Menu`, `AppleSkin`.
-- **10 цветовых тем + 3 стиля фона + переключатель неонового свечения**.
-- **Встроенное авто-обновление** напрямую из GitHub Releases.
-- **Изолированная папка клиента** (`%APPDATA%\NDZEBoxLauncher\game`) — не трогает ваш `.minecraft`.
-
-## Разработка и сборка
-```bat
-launch-dev.bat
-build-exe.bat
-```
+## Что нового в v2.1.0
+- **Минимализм и оптимизация (0 лагов):** убраны тяжёлые blur-фильтры и GPU-анимации, ускорен повторный запуск (< 1с), авто-сворачивание при старте игры, преднастроенный FPS `options.txt`.
+- **3 версии Minecraft (Fabric):** `1.21.4`, `1.21.11` и `26.3` с отдельными папками модов и общим кэшем ассетов.
+- **Авто-установка Java 21 / Java 25:** для версии `26.3` автоматически скачивается официальный Temurin Java 25 JRE.
+- **Обновление прямо через лаунчер:** кнопка `↻` в шапке, баннер на главном экране и раздел «Обновление лаунчера» в настройках.
