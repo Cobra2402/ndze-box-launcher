@@ -50,6 +50,12 @@ const DEFAULT_SETTINGS = {
   neonGlow: false
 };
 
+const VALID_BG_STYLES = new Set(['clean', 'grid', 'gradient']);
+
+function sanitizeBgStyle(bg) {
+  return VALID_BG_STYLES.has(bg) ? bg : 'clean';
+}
+
 function sanitizeVersion(ver) {
   return SUPPORTED_IDS.has(ver) ? ver : '1.21.4';
 }
@@ -80,6 +86,7 @@ function loadSettings() {
         ...DEFAULT_SETTINGS,
         ...parsed,
         selectedVersion: sanitizeVersion(parsed.selectedVersion),
+        bgStyle: sanitizeBgStyle(parsed.bgStyle),
         serverHost: (!parsed.serverHost || parsed.serverHost === 'localhost') ? 'mc.ndze.com' : parsed.serverHost,
         enabledMods: {
           ...DEFAULT_SETTINGS.enabledMods,

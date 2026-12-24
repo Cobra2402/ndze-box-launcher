@@ -18,19 +18,15 @@ function offlineUuid(username) {
 function seedFastOptionsIfMissing(gameDir) {
   const optPath = path.join(gameDir, 'options.txt');
   if (fs.existsSync(optPath)) return;
-  // Clean FPS-friendly default game options on first launch (never overwrites user changes)
+  // Universal safe FPS defaults across 1.21.4, 1.21.11, and 26.3
   const defaults = [
     'lang:ru_ru',
     'renderDistance:10',
     'simulationDistance:6',
     'maxFps:260',
     'enableVsync:false',
-    'particles:1',
     'entityShadows:false',
     'bobView:false',
-    'graphicsMode:0',
-    'clouds:"fast"',
-    'ao:true',
     'tutorialStep:none'
   ].join('\n') + '\n';
   try { fs.writeFileSync(optPath, defaults, 'utf8'); } catch {}
@@ -75,12 +71,14 @@ function buildLaunchArgs(settings, installInfo, gameDir) {
   const uuid = offlineUuid(username);
   const ramMb = Math.max(1536, Math.min(16384, Number(settings.ramMb) || 3072));
 
+  const fabricJvm = Array.isArray(installInfo.fabricJvmArgs) ? installInfo.fabricJvmArgs : [];
   const jvmArgs = [
     ...buildJvmPresetArgs(settings.jvmPreset, ramMb),
+    ...fabricJvm,
     '-Dfile.encoding=UTF-8',
     `-Djava.library.path=${installInfo.nativesDir}`,
     '-Dminecraft.launcher.brand=NDZEBoxLauncher',
-    '-Dminecraft.launcher.version=2.1.0',
+    '-Dminecraft.launcher.version=2.1.1',
     '-cp',
     installInfo.classpath.join(path.delimiter),
     installInfo.mainClass

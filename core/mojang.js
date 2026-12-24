@@ -171,11 +171,20 @@ function ruleAllowsWindows(rules) {
   let allowed = false;
   for (const rule of rules) {
     let matches = true;
-    if (rule.os && rule.os.name && rule.os.name !== 'windows') matches = false;
+    if (rule.os) {
+      if (rule.os.name && rule.os.name !== 'windows') matches = false;
+      if (rule.os.arch && rule.os.arch !== 'x64' && rule.os.arch !== 'x86_64') matches = false;
+    }
     if (rule.features) matches = false;
     if (matches) allowed = rule.action === 'allow';
   }
   return allowed;
+}
+
+function isWrongArchNative(libName) {
+  if (!libName) return false;
+  const low = libName.toLowerCase();
+  return low.endsWith(':natives-windows-arm64') || low.endsWith(':natives-windows-x86');
 }
 
 function mavenToRelativePath(name) {
@@ -246,6 +255,7 @@ async function ensureMinecraftAndFabric(sharedDir, mcVersion, onProgress) {
 
   for (const lib of (mcMeta.libraries || [])) {
     if (!ruleAllowsWindows(lib.rules)) continue;
+    if (isWrongArchNative(lib.name)) continue;
     const artifact = lib.downloads && lib.downloads.artifact;
     if (artifact && artifact.url && artifact.path) {
       const dest = path.join(librariesDir, artifact.path);
@@ -322,10 +332,15 @@ async function ensureMinecraftAndFabric(sharedDir, mcVersion, onProgress) {
     report(`Клиент ${mcVersion} в кэше`, 85, 'Мгновенный запуск');
   }
 
+  const fabricJvmArgs = Array.isArray(fabricMeta.arguments?.jvm)
+    ? fabricMeta.arguments.jvm.filter(a => typeof a === 'string')
+    : [];
+
   return {
     mcVersion,
     requiredJavaMajor: mcMeta.javaVersion?.majorVersion || 21,
     fabricVersionId: fabricMeta.id,
+    fabricJvmArgs,
     mainClass: fabricMeta.mainClass || 'net.fabricmc.loader.impl.launch.knot.KnotClient',
     assetIndexId: assetIndexInfo.id,
     assetsDir,

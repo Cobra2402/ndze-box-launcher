@@ -2,7 +2,7 @@ const path = require('path');
 const fs = require('fs');
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const config = require('../core/config');
-const { findBestJava, probeJava } = require('../core/javaFinder');
+const { findBestJava, probeJava, clearJavaCache } = require('../core/javaFinder');
 const { CURATED_MODS } = require('../core/modrinth');
 const { prepareAndLaunch, offlineUuid } = require('../core/gameRunner');
 const updater = require('../core/updater');
@@ -12,8 +12,36 @@ let gameProcess = null;
 let isLaunching = false;
 let isUpdating = false;
 
-// Reduce Electron background overhead while game is running
-app.commandLine.appendSwitch('disable-background-timer-throttling', 'false');
+function writeLauncherLog(level, text) {
+  try {
+    fs.mkdirSync(config.APP_DATA_ROOT, { recursive: true });
+    const line = `[${new Date().toISOString()}] [${level}] ${text}\n`;
+    fs.appendFileSync(path.join(config.APP_DATA_ROOT, 'launcher.log'), line, 'utf8');
+  } catch {}
+}
+
+process.on('uncaughtException', (err) => {
+  writeLauncherLog('FATAL', err?.stack || String(err));
+  sendToRenderer('game:log', `[ERROR] ${err?.message || String(err)}`);
+});
+
+process.on('unhandledRejection', (reason) => {
+  writeLauncherLog('REJECTION', reason?.stack || String(reason));
+  sendToRenderer('game:log', `[ERROR] ${reason?.message || String(reason)}`);
+});
+
+// Single instance lock prevents duplicate launchers corrupting settings/cache
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -38,7 +66,14 @@ function createWindow() {
 
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
+  });
+
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    writeLauncherLog('RENDERER_CRASH', JSON.stringify(details));
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.reload();
+    }
   });
 
   mainWindow.on('closed', () => {
@@ -47,27 +82,31 @@ function createWindow() {
 }
 
 function sendToRenderer(channel, payload) {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send(channel, payload);
-  }
+  try {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+      mainWindow.webContents.send(channel, payload);
+    }
+  } catch {}
 }
 
-app.whenReady().then(() => {
-  const s = config.loadSettings();
-  config.ensureDirs(s.selectedVersion);
-  createWindow();
+if (gotLock) {
+  app.whenReady().then(() => {
+    const s = config.loadSettings();
+    config.ensureDirs(s.selectedVersion);
+    createWindow();
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
   });
-});
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+}
 
-ipcMain.handle('window:minimize', () => { if (mainWindow) mainWindow.minimize(); });
-ipcMain.handle('window:close', () => { if (mainWindow) mainWindow.close(); });
+ipcMain.handle('window:minimize', () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize(); });
+ipcMain.handle('window:close', () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close(); });
 
 ipcMain.handle('app:init', () => {
   const settings = config.loadSettings();
@@ -94,24 +133,27 @@ ipcMain.handle('settings:save', (_event, nextSettings) => {
   return {
     settings: merged,
     sys: config.getSystemInfo(merged.selectedVersion),
-    javaInfo: findBestJava(merged.javaPath, verObj.javaMajor, config.RUNTIMES_DIR),
+    javaInfo: findBestJava(merged.javaPath, verObj.javaMajor, config.RUNTIMES_DIR, false),
     uuid: offlineUuid(merged.username || 'NdzePlayer')
   };
 });
 
 ipcMain.handle('java:detect', (_event, customPath) => {
+  clearJavaCache();
   const s = config.loadSettings();
   const verObj = config.SUPPORTED_VERSIONS.find(v => v.id === s.selectedVersion) || config.SUPPORTED_VERSIONS[0];
-  return customPath ? probeJava(customPath) : findBestJava('', verObj.javaMajor, config.RUNTIMES_DIR);
+  return customPath ? probeJava(customPath) : findBestJava('', verObj.javaMajor, config.RUNTIMES_DIR, true);
 });
 
 ipcMain.handle('java:browse', async () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return null;
   const res = await dialog.showOpenDialog(mainWindow, {
     title: 'Выберите java.exe (Java 21 / 25)',
     filters: [{ name: 'Java Executable', extensions: ['exe'] }],
     properties: ['openFile']
   });
   if (res.canceled || !res.filePaths[0]) return null;
+  clearJavaCache();
   return probeJava(res.filePaths[0]);
 });
 
@@ -143,6 +185,7 @@ ipcMain.handle('update:downloadAndInstall', async (_event, downloadUrl, assetNam
     return { ok: true };
   } catch (err) {
     isUpdating = false;
+    writeLauncherLog('UPDATE_ERR', err?.stack || String(err));
     return { ok: false, error: err.message };
   }
 });
@@ -164,7 +207,10 @@ ipcMain.handle('game:launch', async (_event, latestSettings) => {
       runtimesDir: config.RUNTIMES_DIR,
       settings,
       onProgress: (p) => sendToRenderer('game:progress', p),
-      onLog: (line) => sendToRenderer('game:log', line),
+      onLog: (line) => {
+        writeLauncherLog('GAME', line);
+        sendToRenderer('game:log', line);
+      },
       onExit: (code) => {
         gameProcess = null;
         isLaunching = false;
@@ -188,6 +234,7 @@ ipcMain.handle('game:launch', async (_event, latestSettings) => {
   } catch (err) {
     isLaunching = false;
     gameProcess = null;
+    writeLauncherLog('LAUNCH_ERR', err?.stack || String(err));
     sendToRenderer('game:state', { isLaunching: false, gameRunning: false });
     sendToRenderer('game:log', `[ERROR] ${err.message}`);
     return { ok: false, error: err.message };
