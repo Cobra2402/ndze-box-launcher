@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru" data-theme="cyber-gold" data-bg="clean" data-glow="off">
+<html lang="ru" data-theme="cyber-gold" data-bg="wallpaper" data-glow="off" data-radius="md" data-font="sans" data-density="normal" data-sidebar="left" data-playbtn="solid">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,13 +7,17 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- Wallpaper Background Layer (Zero Blur, GPU-friendly) -->
+  <div class="wallpaper-layer" id="wallpaperLayer"></div>
+  <div class="wallpaper-dim" id="wallpaperDim"></div>
+
   <div class="app-shell">
     <!-- Minimalist Frameless Titlebar -->
     <header class="titlebar">
       <div class="titlebar-left">
         <span class="brand-dot"></span>
         <span class="brand-title">NDZE <span class="accent-text">BOX</span> LAUNCHER</span>
-        <span class="pill" id="appVersionPill">v2.1.0</span>
+        <span class="pill" id="appVersionPill">v2.2.0</span>
         <span class="pill pill-java" id="javaStatusPill">Java: ...</span>
       </div>
       <div class="titlebar-controls">
@@ -23,14 +27,69 @@
       </div>
     </header>
 
-    <div class="main-layout">
-      <!-- Slim Minimalist Sidebar -->
+    <!-- FULL-SCREEN GAMING ANIME AUTH / REGISTRATION VIEW -->
+    <div class="auth-screen hidden" id="authScreen">
+      <div class="auth-left">
+        <div class="auth-badge">★ ОФИЦИАЛЬНЫЙ КЛИЕНТ • mc.ndze.com</div>
+        <h1 class="auth-brand">NDZE <span class="accent-text">BOX</span></h1>
+        <p class="auth-tagline">
+          Защищённые уникальные аккаунты, 3 версии Minecraft (<strong>1.21.4 / 1.21.11 / 26.3</strong>),
+          встроенный FPS-пак и полная кастомизация интерфейса.
+        </p>
+        <div class="auth-wp-dots" id="authWpDots">
+          <button class="wp-dot active" data-auth-wp="cyber-anime">Кибер-Аниме</button>
+          <button class="wp-dot" data-auth-wp="samurai-neon">Самурай</button>
+          <button class="wp-dot" data-auth-wp="sakura-gamer">Сакура</button>
+        </div>
+      </div>
+
+      <div class="auth-card surface">
+        <div class="auth-tabs">
+          <button class="auth-tab active" id="authTabLogin" data-auth-mode="login">Вход</button>
+          <button class="auth-tab" id="authTabRegister" data-auth-mode="register">Регистрация</button>
+        </div>
+
+        <form id="authForm" class="auth-form">
+          <div class="auth-field">
+            <label class="field-label" for="authUsername">Никнейм (3–16 символов)</label>
+            <input type="text" id="authUsername" class="input-field" maxlength="16" placeholder="Например: Cobra2402" autocomplete="off" required />
+            <div class="nick-status" id="authNickStatus"></div>
+          </div>
+
+          <div class="auth-field">
+            <label class="field-label" for="authPassword">Пароль</label>
+            <input type="password" id="authPassword" class="input-field" placeholder="Минимум 4 символа" required />
+          </div>
+
+          <div class="auth-field hidden" id="authConfirmWrap">
+            <label class="field-label" for="authPasswordConfirm">Повторите пароль</label>
+            <input type="password" id="authPasswordConfirm" class="input-field" placeholder="Введите пароль ещё раз" />
+          </div>
+
+          <label class="remember-row">
+            <input type="checkbox" id="authRemember" checked />
+            <span>Запомнить меня на этом ПК</span>
+          </label>
+
+          <div class="auth-error hidden" id="authError"></div>
+
+          <button type="submit" class="btn-play auth-submit" id="authSubmitBtn">Войти в лаунчер</button>
+
+          <div class="auth-note">
+            🛡 Защита ников активна: если аккаунт уже зарегистрирован, создать копию или зайти без пароля нельзя.
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MAIN AUTHENTICATED LAUNCHER LAYOUT -->
+    <div class="main-layout hidden" id="mainLayout">
       <aside class="sidebar surface">
         <div class="profile-mini" id="sidebarProfileBtn">
           <img id="miniAvatar" class="mini-avatar" alt="Skin" />
           <div class="mini-meta">
             <div class="mini-name" id="miniName">NdzePlayer</div>
-            <div class="mini-sub">mc.ndze.com</div>
+            <div class="mini-sub" id="miniRole">Авторизован</div>
           </div>
         </div>
 
@@ -42,8 +101,11 @@
             <span class="nav-icon">⚡</span><span>FPS Моды</span>
             <span class="nav-badge" id="modsCountBadge">8</span>
           </button>
+          <button class="nav-item" data-tab="customize">
+            <span class="nav-icon">✦</span><span>Кастомизация</span>
+          </button>
           <button class="nav-item" data-tab="profile">
-            <span class="nav-icon">●</span><span>Профиль</span>
+            <span class="nav-icon">●</span><span>Аккаунт</span>
           </button>
           <button class="nav-item" data-tab="settings">
             <span class="nav-icon">⚙</span><span>Настройки</span>
@@ -55,15 +117,13 @@
 
         <div class="sidebar-footer">
           <button class="side-action" id="btnOpenGameDir">Папка игры</button>
-          <button class="side-action" id="btnOpenPacksDir">Ресурспаки</button>
+          <button class="side-action side-logout" id="btnSidebarLogout">Выйти</button>
         </div>
       </aside>
 
-      <!-- Main Viewport -->
       <main class="content">
         <!-- TAB 1: MINIMALIST HOME -->
         <section class="tab-panel active" id="tab-home">
-          <!-- In-Launcher Update Banner -->
           <div class="update-banner surface hidden" id="updateBanner">
             <div class="update-info">
               <span class="tag-accent">ОБНОВЛЕНИЕ</span>
@@ -72,18 +132,17 @@
             <button class="btn-play compact" id="btnInstallUpdate">⬇ Обновить</button>
           </div>
 
-          <!-- Clean Hero -->
           <div class="hero-card surface">
             <div class="hero-top-row">
               <h1 class="hero-title">NDZE <span class="accent-text">BOX</span></h1>
               <button class="tag-ip" id="btnCopyIp" title="Нажмите, чтобы скопировать IP">mc.ndze.com</button>
             </div>
             <p class="hero-desc">
-              Быстрый минималистичный PvP-клиент с Fabric, FPS-паком и авто-входом на <strong>mc.ndze.com</strong>.
+              Аккаунт: <strong id="homeUserBadge" class="accent-text">—</strong> •
+              Быстрый PvP-клиент с Fabric, FPS-паком и авто-входом на <strong>mc.ndze.com</strong>.
             </p>
           </div>
 
-          <!-- Version Picker + Nickname -->
           <div class="home-controls surface">
             <div class="control-group">
               <div class="control-head">
@@ -96,19 +155,15 @@
             <div class="divider"></div>
 
             <div class="nick-row">
-              <div class="nick-input-wrap">
-                <label class="field-label" for="homeUsername">Никнейм</label>
-                <input type="text" id="homeUsername" class="input-field" maxlength="16" placeholder="Введите ник..." />
-              </div>
               <div class="quick-pills">
                 <span class="mini-chip">RAM: <strong id="heroRamStat">3072 MB</strong></span>
                 <span class="mini-chip">Моды: <strong id="heroModsStat">8</strong></span>
                 <span class="mini-chip">Авто-вход: <strong id="heroAutoStat">ВКЛ</strong></span>
+                <span class="mini-chip">Защита ника: <strong style="color:var(--success)">АКТИВНА</strong></span>
               </div>
             </div>
           </div>
 
-          <!-- Bottom Launch Bar -->
           <div class="launch-dock surface">
             <div class="progress-area">
               <div class="progress-top">
@@ -133,7 +188,7 @@
           <div class="panel-header">
             <div>
               <h2>FPS &amp; PvP Моды</h2>
-              <p class="panel-sub" id="modsSubtitle">Устанавливаются отдельно для каждой версии (1.21.4 / 1.21.11 / 26.3)</p>
+              <p class="panel-sub">Изолированы отдельно для 1.21.4, 1.21.11 и 26.3</p>
             </div>
             <div class="header-actions">
               <button class="btn-secondary" id="btnMaxFpsPreset">Включить всё</button>
@@ -143,108 +198,53 @@
           <div class="mods-grid" id="modsGrid"></div>
         </section>
 
-        <!-- TAB 3: PROFILE -->
-        <section class="tab-panel" id="tab-profile">
+        <!-- TAB 3: FULL CUSTOMIZATION STUDIO -->
+        <section class="tab-panel" id="tab-customize">
           <div class="panel-header">
             <div>
-              <h2>Профиль игрока</h2>
-              <p class="panel-sub">Никнейм и оффлайн UUID для mc.ndze.com</p>
+              <h2>Кастомизация лаунчера</h2>
+              <p class="panel-sub">Обои 4K Аниме, 12 тем, шрифты, углы, кнопка «ИГРАТЬ» и расположение меню</p>
             </div>
-          </div>
-          <div class="profile-layout">
-            <div class="card surface skin-preview-card">
-              <div class="skin-stage">
-                <img id="profileSkinImg" class="skin-body-img" alt="Player Skin" />
-              </div>
-              <div class="skin-caption" id="profileSkinCaption">Игрок</div>
-            </div>
-            <div class="card surface">
-              <h3>Аккаунт</h3>
-              <label class="field-label" for="profileUsername">Никнейм (A-Z, 0-9, _)</label>
-              <input type="text" id="profileUsername" class="input-field" maxlength="16" />
-
-              <label class="field-label" style="margin-top: 10px;">UUID</label>
-              <div class="mono-box" id="profileUuid">—</div>
-
-              <button class="btn-play compact" id="btnSaveProfile" style="margin-top: 12px;">Сохранить</button>
-            </div>
-          </div>
-        </section>
-
-        <!-- TAB 4: SETTINGS & UPDATES -->
-        <section class="tab-panel" id="tab-settings">
-          <div class="panel-header">
-            <div>
-              <h2>Настройки и обновления</h2>
-              <p class="panel-sub">Оптимизация памяти, темы оформления и обновление лаунчера из GitHub</p>
+            <div class="header-actions">
+              <button class="btn-secondary" id="btnBrowseWallpaper">📂 Свои обои с ПК</button>
             </div>
           </div>
 
-          <div class="settings-grid">
-            <!-- RAM & JVM -->
-            <div class="card surface">
-              <h3>Память (RAM) и JVM</h3>
-              <div class="ram-header">
-                <span class="ram-current" id="ramValueLabel">3072 MB</span>
-                <span class="mini-chip" id="ramRecLabel">Рек: 3072 MB</span>
+          <div class="custom-grid">
+            <!-- Wallpapers Gallery -->
+            <div class="card surface span-2">
+              <div class="control-head" style="margin-bottom:0;">
+                <h3>Геймерские аниме-обои</h3>
+                <span class="muted-small">Затемнение: <strong id="dimValLabel">68%</strong></span>
               </div>
-              <input type="range" id="ramSlider" min="1536" max="8192" step="512" value="3072" class="slider" />
-              <div class="muted-small" id="sysRamInfo">ПК: —</div>
-
-              <div class="preset-row" id="jvmPresetRow">
-                <button class="preset-btn active" data-preset="pvp-g1gc"><strong>PvP G1GC</strong><span>Без фризов</span></button>
-                <button class="preset-btn" data-preset="zgc"><strong>ZGC</strong><span>Low Latency</span></button>
-                <button class="preset-btn" data-preset="low-ram"><strong>Low RAM</strong><span>Слабый ПК</span></button>
+              <div class="wallpaper-grid" id="wallpaperGrid">
+                <button class="wp-card active" data-wp-pick="cyber-anime">
+                  <div class="wp-thumb" id="thumb-cyber-anime"></div>
+                  <span>Кибер-Аниме</span>
+                </button>
+                <button class="wp-card" data-wp-pick="samurai-neon">
+                  <div class="wp-thumb" id="thumb-samurai-neon"></div>
+                  <span>Неон Самурай</span>
+                </button>
+                <button class="wp-card" data-wp-pick="sakura-gamer">
+                  <div class="wp-thumb" id="thumb-sakura-gamer"></div>
+                  <span>Сакура Кибер</span>
+                </button>
+                <button class="wp-card" data-wp-pick="custom" id="wpCardCustom">
+                  <div class="wp-thumb wp-thumb-empty" id="thumb-custom">+ Фото</div>
+                  <span>Свои обои</span>
+                </button>
+                <button class="wp-card" data-wp-pick="none">
+                  <div class="wp-thumb wp-thumb-none">0 лагов</div>
+                  <span>Без обоев</span>
+                </button>
               </div>
+              <input type="range" id="dimSlider" min="25" max="92" step="1" value="68" class="slider" />
             </div>
 
-            <!-- Launch Options -->
-            <div class="card surface">
-              <h3>Запуск игры</h3>
-              <div class="switch-row">
-                <div><div class="switch-title">Авто-вход на mc.ndze.com</div></div>
-                <label class="switch"><input type="checkbox" id="chkAutoConnect" /><span class="switch-slider"></span></label>
-              </div>
-              <div class="switch-row">
-                <div><div class="switch-title">Сворачивать при запуске (меньше нагрузки)</div></div>
-                <label class="switch"><input type="checkbox" id="chkCloseOnLaunch" /><span class="switch-slider"></span></label>
-              </div>
-              <div class="switch-row">
-                <div><div class="switch-title">Полноэкранный режим</div></div>
-                <label class="switch"><input type="checkbox" id="chkFullscreen" /><span class="switch-slider"></span></label>
-              </div>
-              <select id="selResolution" class="input-field" style="margin-top: 6px;">
-                <option value="1280x720">1280 × 720 (HD)</option>
-                <option value="1600x900">1600 × 900 (HD+)</option>
-                <option value="1920x1080">1920 × 1080 (Full HD)</option>
-                <option value="2560x1440">2560 × 1440 (2K)</option>
-              </select>
-            </div>
-
-            <!-- Updates via Launcher -->
-            <div class="card surface">
-              <h3>Обновление лаунчера</h3>
-              <div class="muted-small" id="updateSettingsStatus">Текущая версия: v2.1.0 • Проверка GitHub...</div>
-              <div class="inline-row">
-                <button class="btn-secondary" id="btnSettingsCheckUpdate">↻ Проверить</button>
-                <button class="btn-play compact hidden" id="btnSettingsInstallUpdate">⬇ Обновить</button>
-              </div>
-              <div class="muted-small" id="gameDirNote">Папка: —</div>
-            </div>
-
-            <!-- Java Runtime -->
-            <div class="card surface">
-              <h3>Java Runtime (21 / 25 авто)</h3>
-              <div class="mono-box small" id="javaPathDisplay">Авто-определение...</div>
-              <div class="inline-row">
-                <button class="btn-secondary" id="btnAutoJava">Авто-поиск</button>
-                <button class="btn-secondary" id="btnBrowseJava">Выбрать java.exe</button>
-              </div>
-            </div>
-
-            <!-- 10 Minimalist Themes -->
-            <div class="card surface theme-card-wide">
-              <h3>Оформление (10 тем)</h3>
+            <!-- 12 Accent Themes -->
+            <div class="card surface span-2">
+              <h3>Цветовая палитра (12 тем)</h3>
               <div class="theme-row" id="themeRow">
                 <button class="theme-chip active" data-theme-pick="cyber-gold"><span class="swatch swatch-gold"></span>Золото</button>
                 <button class="theme-chip" data-theme-pick="neon-cyan"><span class="swatch swatch-cyan"></span>Циан</button>
@@ -256,23 +256,169 @@
                 <button class="theme-chip" data-theme-pick="inferno-lava"><span class="swatch swatch-lava"></span>Лава</button>
                 <button class="theme-chip" data-theme-pick="netherite-dark"><span class="swatch swatch-netherite"></span>Незерит</button>
                 <button class="theme-chip" data-theme-pick="stealth-mono"><span class="swatch swatch-mono"></span>Моно</button>
+                <button class="theme-chip" data-theme-pick="tokyo-neon"><span class="swatch swatch-tokyo"></span>Токио</button>
+                <button class="theme-chip" data-theme-pick="cyber-lime"><span class="swatch swatch-lime"></span>Лайм</button>
               </div>
-              <div class="style-controls-row">
-                <div class="bg-style-row" id="bgStyleRow">
-                  <button class="btn-mini bg-chip active" data-bg-pick="clean">Чистый (0 лагов)</button>
-                  <button class="btn-mini bg-chip" data-bg-pick="grid">Сетка</button>
-                  <button class="btn-mini bg-chip" data-bg-pick="gradient">Градиент</button>
-                </div>
-                <div class="switch-row" style="border:none; padding:0;">
-                  <div class="switch-title">Лёгкая подсветка</div>
-                  <label class="switch"><input type="checkbox" id="chkNeonGlow" /><span class="switch-slider"></span></label>
-                </div>
+            </div>
+
+            <!-- Layout, Radius, Font -->
+            <div class="card surface">
+              <h3>Форма и шрифт</h3>
+              <label class="field-label">Скругление углов</label>
+              <div class="seg-row" id="radiusRow">
+                <button class="seg-btn" data-radius-pick="sharp">Острые</button>
+                <button class="seg-btn active" data-radius-pick="md">Стандарт</button>
+                <button class="seg-btn" data-radius-pick="round">Мягкие</button>
+              </div>
+              <label class="field-label">Шрифт интерфейса</label>
+              <div class="seg-row" id="fontRow">
+                <button class="seg-btn active" data-font-pick="sans">Системный</button>
+                <button class="seg-btn" data-font-pick="mono">Игровой</button>
+                <button class="seg-btn" data-font-pick="rounded">Округлый</button>
+              </div>
+              <label class="field-label">Плотность UI</label>
+              <div class="seg-row" id="densityRow">
+                <button class="seg-btn" data-density-pick="compact">Компакт</button>
+                <button class="seg-btn active" data-density-pick="normal">Обычный</button>
+                <button class="seg-btn" data-density-pick="large">Крупный</button>
+              </div>
+            </div>
+
+            <!-- Sidebar, Play Button, Background Mode -->
+            <div class="card surface">
+              <h3>Макет и акценты</h3>
+              <label class="field-label">Расположение меню</label>
+              <div class="seg-row" id="sidebarRow">
+                <button class="seg-btn active" data-sidebar-pick="left">Слева</button>
+                <button class="seg-btn" data-sidebar-pick="right">Справа</button>
+              </div>
+              <label class="field-label">Стиль кнопки «ИГРАТЬ»</label>
+              <div class="seg-row" id="playBtnRow">
+                <button class="seg-btn active" data-playbtn-pick="solid">Заливка</button>
+                <button class="seg-btn" data-playbtn-pick="gradient">Градиент</button>
+                <button class="seg-btn" data-playbtn-pick="outline">Контур</button>
+              </div>
+              <label class="field-label">Режим фона</label>
+              <div class="seg-row" id="bgStyleRow">
+                <button class="seg-btn active" data-bg-pick="wallpaper">Обои</button>
+                <button class="seg-btn" data-bg-pick="clean">Чистый</button>
+                <button class="seg-btn" data-bg-pick="grid">Сетка</button>
+                <button class="seg-btn" data-bg-pick="gradient">Градиент</button>
+              </div>
+              <div class="switch-row" style="border:none; padding:4px 0 0;">
+                <div class="switch-title">Лёгкое неоновое свечение</div>
+                <label class="switch"><input type="checkbox" id="chkNeonGlow" /><span class="switch-slider"></span></label>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- TAB 5: CONSOLE -->
+        <!-- TAB 4: PROFILE & ACCOUNT SECURITY -->
+        <section class="tab-panel" id="tab-profile">
+          <div class="panel-header">
+            <div>
+              <h2>Защищённый аккаунт</h2>
+              <p class="panel-sub">Ваш ник привязан к паролю — никто не сможет зарегистрировать его повторно</p>
+            </div>
+            <button class="btn-stop" id="btnProfileLogout">Выйти из аккаунта</button>
+          </div>
+          <div class="profile-layout">
+            <div class="card surface skin-preview-card">
+              <div class="skin-stage">
+                <img id="profileSkinImg" class="skin-body-img" alt="Player Skin" />
+              </div>
+              <div class="skin-caption" id="profileSkinCaption">Игрок</div>
+              <span class="mini-chip" id="profileRoleBadge">Игрок</span>
+            </div>
+            <div class="card surface">
+              <h3>Данные аккаунта</h3>
+              <label class="field-label">Зарегистрированный ник (нельзя подменить)</label>
+              <div class="mono-box" id="profileUsernameDisplay">—</div>
+
+              <label class="field-label" style="margin-top: 6px;">Оффлайн UUID (mc.ndze.com)</label>
+              <div class="mono-box small" id="profileUuid">—</div>
+
+              <div class="divider" style="margin: 6px 0;"></div>
+              <h3>Сменить пароль</h3>
+              <div class="inline-row">
+                <input type="password" id="oldPassInput" class="input-field" placeholder="Старый пароль" />
+                <input type="password" id="newPassInput" class="input-field" placeholder="Новый пароль" />
+                <button class="btn-secondary" id="btnChangePass">Сменить</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 5: SETTINGS & UPDATES -->
+        <section class="tab-panel" id="tab-settings">
+          <div class="panel-header">
+            <div>
+              <h2>Настройки и обновления</h2>
+              <p class="panel-sub">Память RAM, JVM-флаги, Java 21/25 и обновления из GitHub</p>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <div class="card surface">
+              <h3>Память (RAM) и JVM</h3>
+              <div class="ram-header">
+                <span class="ram-current" id="ramValueLabel">3072 MB</span>
+                <span class="mini-chip" id="ramRecLabel">Рек: 3072 MB</span>
+              </div>
+              <input type="range" id="ramSlider" min="1536" max="8192" step="512" value="3072" class="slider" />
+              <div class="muted-small" id="sysRamInfo">ПК: —</div>
+              <div class="preset-row" id="jvmPresetRow">
+                <button class="preset-btn active" data-preset="pvp-g1gc"><strong>PvP G1GC</strong><span>Без фризов</span></button>
+                <button class="preset-btn" data-preset="zgc"><strong>ZGC</strong><span>Low Latency</span></button>
+                <button class="preset-btn" data-preset="low-ram"><strong>Low RAM</strong><span>Слабый ПК</span></button>
+              </div>
+            </div>
+
+            <div class="card surface">
+              <h3>Запуск игры</h3>
+              <div class="switch-row">
+                <div class="switch-title">Авто-вход на mc.ndze.com</div>
+                <label class="switch"><input type="checkbox" id="chkAutoConnect" /><span class="switch-slider"></span></label>
+              </div>
+              <div class="switch-row">
+                <div class="switch-title">Сворачивать при запуске</div>
+                <label class="switch"><input type="checkbox" id="chkCloseOnLaunch" /><span class="switch-slider"></span></label>
+              </div>
+              <div class="switch-row">
+                <div class="switch-title">Полноэкранный режим</div>
+                <label class="switch"><input type="checkbox" id="chkFullscreen" /><span class="switch-slider"></span></label>
+              </div>
+              <select id="selResolution" class="input-field" style="margin-top: 6px;">
+                <option value="1280x720">1280 × 720 (HD)</option>
+                <option value="1600x900">1600 × 900 (HD+)</option>
+                <option value="1920x1080">1920 × 1080 (Full HD)</option>
+                <option value="2560x1440">2560 × 1440 (2K)</option>
+              </select>
+            </div>
+
+            <div class="card surface">
+              <h3>Обновление лаунчера</h3>
+              <div class="muted-small" id="updateSettingsStatus">Текущая: v2.2.0 • Проверка GitHub...</div>
+              <div class="inline-row">
+                <button class="btn-secondary" id="btnSettingsCheckUpdate">↻ Проверить</button>
+                <button class="btn-play compact hidden" id="btnSettingsInstallUpdate">⬇ Обновить</button>
+              </div>
+              <div class="muted-small" id="gameDirNote">Папка: —</div>
+            </div>
+
+            <div class="card surface">
+              <h3>Java Runtime (21 / 25 авто)</h3>
+              <div class="mono-box small" id="javaPathDisplay">Авто-определение...</div>
+              <div class="inline-row">
+                <button class="btn-secondary" id="btnAutoJava">Авто-поиск</button>
+                <button class="btn-secondary" id="btnBrowseJava">Выбрать java.exe</button>
+                <button class="btn-secondary" id="btnOpenPacksDir">Ресурспаки</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 6: CONSOLE -->
         <section class="tab-panel" id="tab-console">
           <div class="panel-header">
             <div>

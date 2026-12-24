@@ -8,13 +8,31 @@ const { CURATED_MODS, resolveLatestModVersion } = require('./core/modrinth');
 const { offlineUuid, buildLaunchArgs } = require('./core/gameRunner');
 const { DEFAULT_SETTINGS, SUPPORTED_VERSIONS } = require('./core/config');
 const { compareSemver } = require('./core/updater');
+const auth = require('./core/auth');
 
 async function runTests() {
-  console.log('=== NDZE Box Launcher v2.1.0 Multi-Version Self-Test ===');
+  console.log('=== NDZE Box Launcher v2.2.0 Full Self-Test ===');
 
-  assert.strictEqual(compareSemver('2.1.0', '2.0.0'), 1);
-  assert.strictEqual(compareSemver('2.1.0', '2.1.0'), 0);
+  assert.strictEqual(compareSemver('2.2.0', '2.1.1'), 1);
+  assert.strictEqual(compareSemver('2.2.0', '2.2.0'), 0);
   console.log('[PASS] Updater semver OK');
+
+  // Auth unique-account anti-takeover tests (isolated temporary nick)
+  const testNick = 'NdzeTest_' + Math.floor(Math.random() * 9000 + 1000);
+  const r1 = auth.registerAccount(testNick, 'secret123', false);
+  assert(r1.ok, 'First register should succeed');
+  const rDup = auth.registerAccount(testNick.toLowerCase(), 'hacker999', false);
+  assert(!rDup.ok && rDup.code === 'ACCOUNT_EXISTS', 'Duplicate case-insensitive registration MUST be blocked!');
+  const rBadPass = auth.loginAccount(testNick, 'wrongpass', false);
+  assert(!rBadPass.ok && rBadPass.code === 'WRONG_PASSWORD', 'Wrong password MUST be blocked!');
+  const rLogin = auth.loginAccount(testNick.toUpperCase(), 'secret123', false);
+  assert(rLogin.ok && rLogin.user.username === testNick, 'Valid login should succeed');
+  // Clean up test account from accounts.json
+  const accFile = path.join(require('./core/config').APP_DATA_ROOT, 'accounts.json');
+  const store = JSON.parse(fs.readFileSync(accFile, 'utf8'));
+  store.accounts = store.accounts.filter(a => a.username !== testNick);
+  fs.writeFileSync(accFile, JSON.stringify(store, null, 2), 'utf8');
+  console.log('[PASS] Unique-account auth & anti-takeover protection OK');
 
   const java = findBestJava('', 21);
   assert(java && java.major >= 21, `Expected Java 21+, got: ${JSON.stringify(java)}`);

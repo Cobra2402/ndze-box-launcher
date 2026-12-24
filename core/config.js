@@ -18,6 +18,13 @@ const SUPPORTED_VERSIONS = [
 ];
 
 const SUPPORTED_IDS = new Set(SUPPORTED_VERSIONS.map(v => v.id));
+const VALID_BG_STYLES = new Set(['wallpaper', 'clean', 'grid', 'gradient']);
+const VALID_WALLPAPERS = new Set(['cyber-anime', 'samurai-neon', 'sakura-gamer', 'custom', 'none']);
+const VALID_RADIUS = new Set(['sharp', 'md', 'round']);
+const VALID_FONTS = new Set(['sans', 'mono', 'rounded']);
+const VALID_DENSITY = new Set(['compact', 'normal', 'large']);
+const VALID_SIDEBAR = new Set(['left', 'right']);
+const VALID_PLAY_BTN = new Set(['solid', 'gradient', 'outline']);
 
 const TOTAL_RAM_MB = Math.floor(os.totalmem() / (1024 * 1024));
 const RECOMMENDED_RAM_MB = Math.min(6144, Math.max(2048, Math.floor(TOTAL_RAM_MB * 0.3 / 512) * 512));
@@ -45,24 +52,25 @@ const DEFAULT_SETTINGS = {
     'modmenu': true,
     'appleskin': true
   },
+  // Rich Customization Options
   accentTheme: 'cyber-gold',
-  bgStyle: 'clean', // clean | grid | gradient (clean default for zero GPU lag)
-  neonGlow: false
+  bgStyle: 'wallpaper',
+  wallpaperId: 'cyber-anime',
+  customWallpaperPath: '',
+  wallpaperDim: 68,
+  neonGlow: false,
+  borderRadius: 'md',
+  fontStyle: 'sans',
+  uiDensity: 'normal',
+  sidebarPosition: 'left',
+  playBtnStyle: 'solid'
 };
 
-const VALID_BG_STYLES = new Set(['clean', 'grid', 'gradient']);
-
-function sanitizeBgStyle(bg) {
-  return VALID_BG_STYLES.has(bg) ? bg : 'clean';
-}
-
-function sanitizeVersion(ver) {
-  return SUPPORTED_IDS.has(ver) ? ver : '1.21.4';
-}
+function sanitizeVersion(ver) { return SUPPORTED_IDS.has(ver) ? ver : '1.21.4'; }
+function sanitizeEnum(val, set, fallback) { return set.has(val) ? val : fallback; }
 
 function getVersionGameDir(version) {
-  const safe = sanitizeVersion(version);
-  return path.join(INSTANCES_DIR, safe);
+  return path.join(INSTANCES_DIR, sanitizeVersion(version));
 }
 
 function ensureDirs(version = '1.21.4') {
@@ -82,18 +90,24 @@ function loadSettings() {
   try {
     if (fs.existsSync(SETTINGS_PATH)) {
       const parsed = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf8'));
-      const merged = {
+      return {
         ...DEFAULT_SETTINGS,
         ...parsed,
         selectedVersion: sanitizeVersion(parsed.selectedVersion),
-        bgStyle: sanitizeBgStyle(parsed.bgStyle),
+        bgStyle: sanitizeEnum(parsed.bgStyle, VALID_BG_STYLES, 'wallpaper'),
+        wallpaperId: sanitizeEnum(parsed.wallpaperId, VALID_WALLPAPERS, 'cyber-anime'),
+        borderRadius: sanitizeEnum(parsed.borderRadius, VALID_RADIUS, 'md'),
+        fontStyle: sanitizeEnum(parsed.fontStyle, VALID_FONTS, 'sans'),
+        uiDensity: sanitizeEnum(parsed.uiDensity, VALID_DENSITY, 'normal'),
+        sidebarPosition: sanitizeEnum(parsed.sidebarPosition, VALID_SIDEBAR, 'left'),
+        playBtnStyle: sanitizeEnum(parsed.playBtnStyle, VALID_PLAY_BTN, 'solid'),
+        wallpaperDim: Math.max(25, Math.min(92, Number(parsed.wallpaperDim) || 68)),
         serverHost: (!parsed.serverHost || parsed.serverHost === 'localhost') ? 'mc.ndze.com' : parsed.serverHost,
         enabledMods: {
           ...DEFAULT_SETTINGS.enabledMods,
           ...(parsed.enabledMods || {})
         }
       };
-      return merged;
     }
   } catch {
     // fallback
@@ -105,7 +119,9 @@ function loadSettings() {
 function saveSettings(settings) {
   const safe = {
     ...settings,
-    selectedVersion: sanitizeVersion(settings.selectedVersion)
+    selectedVersion: sanitizeVersion(settings.selectedVersion),
+    bgStyle: sanitizeEnum(settings.bgStyle, VALID_BG_STYLES, 'wallpaper'),
+    wallpaperId: sanitizeEnum(settings.wallpaperId, VALID_WALLPAPERS, 'cyber-anime')
   };
   ensureDirs(safe.selectedVersion);
   fs.writeFileSync(SETTINGS_PATH, JSON.stringify(safe, null, 2), 'utf8');

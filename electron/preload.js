@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('boxLauncher', {
   close: () => ipcRenderer.invoke('window:close'),
   init: () => ipcRenderer.invoke('app:init'),
   saveSettings: (settings) => ipcRenderer.invoke('settings:save', settings),
+  browseWallpaper: () => ipcRenderer.invoke('wallpaper:browse'),
   detectJava: (customPath) => ipcRenderer.invoke('java:detect', customPath),
   browseJava: () => ipcRenderer.invoke('java:browse'),
   openFolder: (kind) => ipcRenderer.invoke('folder:open', kind),
@@ -12,6 +13,13 @@ contextBridge.exposeInMainWorld('boxLauncher', {
   killGame: () => ipcRenderer.invoke('game:kill'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   downloadUpdate: (url, name) => ipcRenderer.invoke('update:downloadAndInstall', url, name),
+
+  // Auth
+  checkNick: (username) => ipcRenderer.invoke('auth:checkNick', username),
+  register: (username, password, remember) => ipcRenderer.invoke('auth:register', username, password, remember),
+  login: (username, password, remember) => ipcRenderer.invoke('auth:login', username, password, remember),
+  logout: () => ipcRenderer.invoke('auth:logout'),
+  changePassword: (oldPass, newPass) => ipcRenderer.invoke('auth:changePassword', oldPass, newPass),
 
   onProgress: (cb) => ipcRenderer.on('game:progress', (_e, data) => cb(data)),
   onLog: (cb) => ipcRenderer.on('game:log', (_e, line) => cb(line)),

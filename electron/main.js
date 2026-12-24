@@ -1,16 +1,19 @@
 const path = require('path');
 const fs = require('fs');
+const { pathToFileURL } = require('url');
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const config = require('../core/config');
 const { findBestJava, probeJava, clearJavaCache } = require('../core/javaFinder');
 const { CURATED_MODS } = require('../core/modrinth');
 const { prepareAndLaunch, offlineUuid } = require('../core/gameRunner');
 const updater = require('../core/updater');
+const auth = require('../core/auth');
 
 let mainWindow = null;
 let gameProcess = null;
 let isLaunching = false;
 let isUpdating = false;
+let activeUser = null; // Authenticated account in current session
 
 function writeLauncherLog(level, text) {
   try {
@@ -30,7 +33,6 @@ process.on('unhandledRejection', (reason) => {
   sendToRenderer('game:log', `[ERROR] ${reason?.message || String(reason)}`);
 });
 
-// Single instance lock prevents duplicate launchers corrupting settings/cache
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -43,12 +45,27 @@ if (!gotLock) {
   });
 }
 
+function getWallpaperUrls(settings) {
+  const wpDir = path.join(__dirname, '..', 'assets', 'wallpapers');
+  const map = {};
+  for (const id of ['cyber-anime', 'samurai-neon', 'sakura-gamer']) {
+    const jpg = path.join(wpDir, `${id}.jpg`);
+    const png = path.join(wpDir, `${id}.png`);
+    if (fs.existsSync(jpg)) map[id] = pathToFileURL(jpg).href;
+    else if (fs.existsSync(png)) map[id] = pathToFileURL(png).href;
+  }
+  if (settings.customWallpaperPath && fs.existsSync(settings.customWallpaperPath)) {
+    map.custom = pathToFileURL(settings.customWallpaperPath).href;
+  }
+  return map;
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1020,
-    height: 640,
-    minWidth: 920,
-    minHeight: 580,
+    width: 1060,
+    height: 660,
+    minWidth: 940,
+    minHeight: 600,
     frame: false,
     transparent: false,
     backgroundColor: '#0b0e14',
@@ -71,14 +88,10 @@ function createWindow() {
 
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     writeLauncherLog('RENDERER_CRASH', JSON.stringify(details));
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.reload();
-    }
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.reload();
   });
 
-  mainWindow.on('closed', () => {
-    mainWindow = null;
-  });
+  mainWindow.on('closed', () => { mainWindow = null; });
 }
 
 function sendToRenderer(channel, payload) {
@@ -93,8 +106,8 @@ if (gotLock) {
   app.whenReady().then(() => {
     const s = config.loadSettings();
     config.ensureDirs(s.selectedVersion);
+    activeUser = auth.getCurrentSession();
     createWindow();
-
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
@@ -110,6 +123,11 @@ ipcMain.handle('window:close', () => { if (mainWindow && !mainWindow.isDestroyed
 
 ipcMain.handle('app:init', () => {
   const settings = config.loadSettings();
+  if (!activeUser) activeUser = auth.getCurrentSession();
+  if (activeUser && activeUser.username) {
+    settings.username = activeUser.username;
+    config.saveSettings(settings);
+  }
   const sys = config.getSystemInfo(settings.selectedVersion);
   const verObj = config.SUPPORTED_VERSIONS.find(v => v.id === settings.selectedVersion) || config.SUPPORTED_VERSIONS[0];
   const javaInfo = findBestJava(settings.javaPath, verObj.javaMajor, config.RUNTIMES_DIR);
@@ -117,24 +135,98 @@ ipcMain.handle('app:init', () => {
     settings,
     sys,
     javaInfo,
+    user: activeUser,
+    registeredCount: auth.listRegisteredCount(),
+    wallpapers: getWallpaperUrls(settings),
     supportedVersions: config.SUPPORTED_VERSIONS,
     curatedMods: CURATED_MODS,
-    uuid: offlineUuid(settings.username || 'NdzePlayer'),
+    uuid: offlineUuid((activeUser && activeUser.username) || settings.username || 'NdzePlayer'),
     appVersion: app.getVersion(),
     gameRunning: Boolean(gameProcess),
     isLaunching
   };
 });
 
+// ==================== AUTH HANDLERS ====================
+ipcMain.handle('auth:checkNick', (_event, username) => {
+  return auth.checkUsernameAvailability(username);
+});
+
+ipcMain.handle('auth:register', (_event, username, password, remember) => {
+  const res = auth.registerAccount(username, password, remember !== false);
+  if (res.ok && res.user) {
+    activeUser = res.user;
+    const s = config.loadSettings();
+    s.username = res.user.username;
+    config.saveSettings(s);
+    return { ...res, uuid: offlineUuid(res.user.username) };
+  }
+  return res;
+});
+
+ipcMain.handle('auth:login', (_event, username, password, remember) => {
+  const res = auth.loginAccount(username, password, remember !== false);
+  if (res.ok && res.user) {
+    activeUser = res.user;
+    const s = config.loadSettings();
+    s.username = res.user.username;
+    config.saveSettings(s);
+    return { ...res, uuid: offlineUuid(res.user.username) };
+  }
+  return res;
+});
+
+ipcMain.handle('auth:logout', () => {
+  activeUser = null;
+  auth.clearSession();
+  return { ok: true };
+});
+
+ipcMain.handle('auth:changePassword', (_event, oldPassword, newPassword) => {
+  if (!activeUser) return { ok: false, error: 'Вы не вошли в аккаунт!' };
+  return auth.changePassword(activeUser.username, oldPassword, newPassword);
+});
+
+// ==================== SETTINGS & WALLPAPER ====================
 ipcMain.handle('settings:save', (_event, nextSettings) => {
-  const merged = { ...config.loadSettings(), ...nextSettings };
+  const cur = config.loadSettings();
+  const merged = { ...cur, ...nextSettings };
+  // Enforce authenticated account username — cannot impersonate another account
+  if (activeUser && activeUser.username) {
+    merged.username = activeUser.username;
+  }
   config.saveSettings(merged);
   const verObj = config.SUPPORTED_VERSIONS.find(v => v.id === merged.selectedVersion) || config.SUPPORTED_VERSIONS[0];
   return {
     settings: merged,
     sys: config.getSystemInfo(merged.selectedVersion),
     javaInfo: findBestJava(merged.javaPath, verObj.javaMajor, config.RUNTIMES_DIR, false),
+    wallpapers: getWallpaperUrls(merged),
     uuid: offlineUuid(merged.username || 'NdzePlayer')
+  };
+});
+
+ipcMain.handle('wallpaper:browse', async () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return null;
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Выберите свои обои (PNG / JPG / WEBP)',
+    filters: [{ name: 'Изображения', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    properties: ['openFile']
+  });
+  if (res.canceled || !res.filePaths[0]) return null;
+  const src = res.filePaths[0];
+  const ext = path.extname(src) || '.jpg';
+  const dest = path.join(config.APP_DATA_ROOT, `custom-wallpaper${ext}`);
+  fs.mkdirSync(config.APP_DATA_ROOT, { recursive: true });
+  fs.copyFileSync(src, dest);
+  const s = config.loadSettings();
+  s.customWallpaperPath = dest;
+  s.wallpaperId = 'custom';
+  s.bgStyle = 'wallpaper';
+  config.saveSettings(s);
+  return {
+    settings: s,
+    wallpapers: getWallpaperUrls(s)
   };
 });
 
@@ -191,11 +283,14 @@ ipcMain.handle('update:downloadAndInstall', async (_event, downloadUrl, assetNam
 });
 
 ipcMain.handle('game:launch', async (_event, latestSettings) => {
+  if (!activeUser || !activeUser.username) {
+    return { ok: false, error: 'Сначала войдите в аккаунт или зарегистрируйтесь!' };
+  }
   if (isLaunching || gameProcess) {
     return { ok: false, error: 'Игра уже запускается или запущена!' };
   }
 
-  const settings = { ...config.loadSettings(), ...(latestSettings || {}) };
+  const settings = { ...config.loadSettings(), ...(latestSettings || {}), username: activeUser.username };
   config.saveSettings(settings);
   isLaunching = true;
   sendToRenderer('game:state', { isLaunching: true, gameRunning: false });

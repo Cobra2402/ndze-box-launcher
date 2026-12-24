@@ -2,10 +2,13 @@ const state = {
   settings: null,
   sys: null,
   javaInfo: null,
+  user: null,
+  wallpapers: {},
   supportedVersions: [],
   curatedMods: [],
   uuid: '',
-  appVersion: '2.1.0',
+  appVersion: '2.2.0',
+  authMode: 'login',
   pendingUpdate: null,
   isLaunching: false,
   gameRunning: false,
@@ -34,7 +37,7 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.remove('hidden');
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.add('hidden'), 2400);
+  showToast._t = setTimeout(() => el.classList.add('hidden'), 2500);
 }
 
 function appendLog(line) {
@@ -51,30 +54,126 @@ function appendLog(line) {
     div.className = 'log-line';
     if (/ERROR|Exception|Fatal/i.test(l)) div.classList.add('err');
     else if (/WARN/i.test(l)) div.classList.add('warn');
-    else if (/\[Launcher\]|\[Updater\]|успеш/i.test(l)) div.classList.add('ok');
+    else if (/\[Launcher\]|\[Updater\]|\[Auth\]|успеш/i.test(l)) div.classList.add('ok');
     div.textContent = l;
     box.appendChild(div);
   }
   box.scrollTop = box.scrollHeight;
 }
 
-function applyTheme(theme) {
-  document.documentElement.setAttribute('data-theme', theme || 'cyber-gold');
-  document.querySelectorAll('.theme-chip').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.themePick === theme);
-  });
+// ==================== CUSTOMIZATION ENGINE ====================
+function applyAllCustomizations() {
+  const s = state.settings;
+  const root = document.documentElement;
+  root.setAttribute('data-theme', s.accentTheme || 'cyber-gold');
+  root.setAttribute('data-bg', s.wallpaperId === 'none' && s.bgStyle === 'wallpaper' ? 'clean' : (s.bgStyle || 'wallpaper'));
+  root.setAttribute('data-glow', s.neonGlow ? 'on' : 'off');
+  root.setAttribute('data-radius', s.borderRadius || 'md');
+  root.setAttribute('data-font', s.fontStyle || 'sans');
+  root.setAttribute('data-density', s.uiDensity || 'normal');
+  root.setAttribute('data-sidebar', s.sidebarPosition || 'left');
+  root.setAttribute('data-playbtn', s.playBtnStyle || 'solid');
+
+  // Wallpaper image & dim level
+  const wpId = s.wallpaperId || 'cyber-anime';
+  const wpUrl = state.wallpapers[wpId] || state.wallpapers['cyber-anime'] || '';
+  const layer = $('wallpaperLayer');
+  if (wpId !== 'none' && wpUrl) {
+    layer.style.backgroundImage = `url("${wpUrl}")`;
+  } else {
+    layer.style.backgroundImage = 'none';
+  }
+  const dimPct = Math.max(25, Math.min(92, Number(s.wallpaperDim) || 68));
+  $('wallpaperDim').style.background = `rgba(8, 10, 16, ${(dimPct / 100).toFixed(2)})`;
+  $('dimSlider').value = String(dimPct);
+  $('dimValLabel').textContent = `${dimPct}%`;
+
+  // Populate wallpaper thumbnails
+  for (const id of ['cyber-anime', 'samurai-neon', 'sakura-gamer', 'custom']) {
+    const thumb = $(`thumb-${id}`);
+    if (thumb && state.wallpapers[id]) {
+      thumb.style.backgroundImage = `url("${state.wallpapers[id]}")`;
+      thumb.textContent = '';
+    }
+  }
+
+  // Highlight active buttons
+  document.querySelectorAll('.theme-chip').forEach(b => b.classList.toggle('active', b.dataset.themePick === s.accentTheme));
+  document.querySelectorAll('.wp-card').forEach(b => b.classList.toggle('active', b.dataset.wpPick === wpId));
+  document.querySelectorAll('.wp-dot').forEach(b => b.classList.toggle('active', b.dataset.authWp === wpId));
+  document.querySelectorAll('[data-bg-pick]').forEach(b => b.classList.toggle('active', b.dataset.bgPick === s.bgStyle));
+  document.querySelectorAll('[data-radius-pick]').forEach(b => b.classList.toggle('active', b.dataset.radiusPick === s.borderRadius));
+  document.querySelectorAll('[data-font-pick]').forEach(b => b.classList.toggle('active', b.dataset.fontPick === s.fontStyle));
+  document.querySelectorAll('[data-density-pick]').forEach(b => b.classList.toggle('active', b.dataset.densityPick === s.uiDensity));
+  document.querySelectorAll('[data-sidebar-pick]').forEach(b => b.classList.toggle('active', b.dataset.sidebarPick === s.sidebarPosition));
+  document.querySelectorAll('[data-playbtn-pick]').forEach(b => b.classList.toggle('active', b.dataset.playbtnPick === s.playBtnStyle));
+  $('chkNeonGlow').checked = Boolean(s.neonGlow);
 }
 
-function applyAppearance(bgStyle, neonGlow) {
-  document.documentElement.setAttribute('data-bg', bgStyle || 'clean');
-  document.documentElement.setAttribute('data-glow', neonGlow ? 'on' : 'off');
-  document.querySelectorAll('.bg-chip').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.bgPick === (bgStyle || 'clean'));
-  });
-  const chk = $('chkNeonGlow');
-  if (chk) chk.checked = Boolean(neonGlow);
+// ==================== AUTH SCREEN ====================
+function setAuthMode(mode) {
+  state.authMode = mode;
+  $('authTabLogin').classList.toggle('active', mode === 'login');
+  $('authTabRegister').classList.toggle('active', mode === 'register');
+  $('authConfirmWrap').classList.toggle('hidden', mode !== 'register');
+  $('authSubmitBtn').textContent = mode === 'register' ? 'Создать аккаунт' : 'Войти в лаунчер';
+  $('authError').classList.add('hidden');
+  updateNickAvailabilityHint();
 }
 
+let nickCheckTimer = null;
+function updateNickAvailabilityHint() {
+  const statusEl = $('authNickStatus');
+  const val = $('authUsername').value.trim();
+  if (!val) {
+    statusEl.textContent = '';
+    statusEl.className = 'nick-status';
+    return;
+  }
+  clearTimeout(nickCheckTimer);
+  nickCheckTimer = setTimeout(async () => {
+    const res = await window.boxLauncher.checkNick(val);
+    if (state.authMode === 'register') {
+      if (res.available) {
+        statusEl.textContent = '✔ Ник свободен и доступен для регистрации';
+        statusEl.className = 'nick-status ok';
+      } else {
+        statusEl.textContent = `✖ ${res.reason}`;
+        statusEl.className = 'nick-status err';
+      }
+    } else {
+      if (res.exists) {
+        statusEl.textContent = '✔ Аккаунт найден — введите пароль';
+        statusEl.className = 'nick-status ok';
+      } else {
+        statusEl.textContent = 'Аккаунт не найден — переключитесь на «Регистрация»';
+        statusEl.className = 'nick-status';
+      }
+    }
+  }, 160);
+}
+
+function showAuthView(registeredCount = 0) {
+  document.body.classList.add('auth-active');
+  $('authScreen').classList.remove('hidden');
+  $('mainLayout').classList.add('hidden');
+  // Ensure an anime wallpaper is visible on the auth screen
+  const wpId = (state.settings.wallpaperId && state.settings.wallpaperId !== 'none') ? state.settings.wallpaperId : 'cyber-anime';
+  const wpUrl = state.wallpapers[wpId] || state.wallpapers['cyber-anime'];
+  if (wpUrl) $('wallpaperLayer').style.backgroundImage = `url("${wpUrl}")`;
+  $('wallpaperDim').style.background = 'rgba(7, 9, 16, 0.56)';
+  setAuthMode(registeredCount === 0 ? 'register' : 'login');
+}
+
+function showMainView() {
+  document.body.classList.remove('auth-active');
+  $('authScreen').classList.add('hidden');
+  $('mainLayout').classList.remove('hidden');
+  applyAllCustomizations();
+  renderAllFields();
+}
+
+// ==================== MAIN UI RENDERING ====================
 function updateAvatars(username) {
   const safe = (username || 'NdzePlayer').replace(/[^a-zA-Z0-9_]/g, '') || 'NdzePlayer';
   const head = $('miniAvatar');
@@ -84,7 +183,13 @@ function updateAvatars(username) {
   body.onerror = () => { body.src = FALLBACK_AVATAR; };
   body.src = `https://mc-heads.net/body/${encodeURIComponent(safe)}/120`;
   $('miniName').textContent = safe;
+  $('homeUserBadge').textContent = safe;
   $('profileSkinCaption').textContent = safe;
+  $('profileUsernameDisplay').textContent = safe;
+  if (state.user && state.user.role) {
+    $('miniRole').textContent = `${state.user.role} • mc.ndze.com`;
+    $('profileRoleBadge').textContent = state.user.role;
+  }
 }
 
 function getSelectedVersionObj() {
@@ -105,7 +210,7 @@ function renderJavaStatus() {
     pill.textContent = `Java ${needMajor} (авто)`;
     pill.classList.remove('warn');
     box.textContent = state.javaInfo
-      ? `Найдена Java ${state.javaInfo.version}; для ${verObj.id} Java ${needMajor} скачается автоматически при старте.`
+      ? `Найдена Java ${state.javaInfo.version}; для ${verObj.id} Java ${needMajor} скачается автоматически.`
       : `Java ${needMajor} скачается автоматически при первом запуске.`;
   }
 }
@@ -117,10 +222,7 @@ function renderVersions() {
     const active = v.id === state.settings.selectedVersion;
     const btn = document.createElement('button');
     btn.className = `version-card ${active ? 'active' : ''}`;
-    btn.innerHTML = `
-      <span class="version-num">${v.label}</span>
-      <span class="version-tag">Fabric • ${v.tag}</span>
-    `;
+    btn.innerHTML = `<span class="version-num">${v.label}</span><span class="version-tag">Fabric • ${v.tag}</span>`;
     btn.addEventListener('click', async () => {
       if (state.isLaunching || state.gameRunning) return;
       state.settings.selectedVersion = v.id;
@@ -128,14 +230,14 @@ function renderVersions() {
       renderVersions();
       renderJavaStatus();
       updateLaunchIdleText();
-      showToast(`Выбрана версия ${v.id} Fabric`);
+      showToast(`Версия: ${v.id} Fabric`);
     });
     grid.appendChild(btn);
   }
   const cur = getSelectedVersionObj();
   if (cur) {
     $('versionJavaHint').textContent = cur.javaMajor === 25
-      ? 'Java 25 (установится автоматически) • FPS-пак'
+      ? 'Java 25 (авто-установка) • FPS-пак'
       : 'Java 21 • FPS-пак готов';
   }
 }
@@ -144,9 +246,7 @@ function updateLaunchIdleText() {
   if (!state.isLaunching && !state.gameRunning) {
     const v = state.settings.selectedVersion;
     $('progressStage').textContent = `Готов • Minecraft ${v} Fabric`;
-    $('progressDetail').textContent = state.settings.autoConnect
-      ? 'Авто-вход → mc.ndze.com'
-      : 'Запуск в главное меню';
+    $('progressDetail').textContent = state.settings.autoConnect ? 'Авто-вход → mc.ndze.com' : 'Главное меню';
   }
 }
 
@@ -158,22 +258,17 @@ function renderMods() {
   for (const mod of state.curatedMods) {
     const enabled = mod.required || state.settings.enabledMods[mod.slug] !== false;
     if (enabled) activeCount++;
-
     const card = document.createElement('div');
     card.className = 'mod-card surface';
     card.innerHTML = `
       <div>
-        <div class="mod-head">
-          <span class="mod-name">${mod.name}</span>
-          <span class="mod-badge">${mod.badge}</span>
-        </div>
+        <div class="mod-head"><span class="mod-name">${mod.name}</span><span class="mod-badge">${mod.badge}</span></div>
         <div class="mod-desc">${mod.description}</div>
       </div>
       <label class="switch">
         <input type="checkbox" ${enabled ? 'checked' : ''} ${mod.required ? 'disabled' : ''} />
         <span class="switch-slider"></span>
-      </label>
-    `;
+      </label>`;
     const input = card.querySelector('input');
     input.addEventListener('change', async () => {
       state.settings.enabledMods[mod.slug] = input.checked;
@@ -182,15 +277,13 @@ function renderMods() {
     });
     grid.appendChild(card);
   }
-
   $('modsCountBadge').textContent = String(activeCount);
   $('heroModsStat').textContent = String(activeCount);
 }
 
 function renderAllFields() {
   const s = state.settings;
-  $('homeUsername').value = s.username;
-  $('profileUsername').value = s.username;
+  const activeNick = (state.user && state.user.username) || s.username;
   $('profileUuid').textContent = state.uuid;
 
   const slider = $('ramSlider');
@@ -213,9 +306,8 @@ function renderAllFields() {
     btn.classList.toggle('active', btn.dataset.preset === s.jvmPreset);
   });
 
-  applyTheme(s.accentTheme);
-  applyAppearance(s.bgStyle, s.neonGlow);
-  updateAvatars(s.username);
+  applyAllCustomizations();
+  updateAvatars(activeNick);
   renderVersions();
   renderJavaStatus();
   renderMods();
@@ -229,17 +321,11 @@ function updateLaunchUi() {
   const text = $('playBtnText');
 
   if (state.isLaunching) {
-    playBtn.disabled = true;
-    text.textContent = 'ЗАГРУЗКА...';
-    stopBtn.classList.add('hidden');
+    playBtn.disabled = true; text.textContent = 'ЗАГРУЗКА...'; stopBtn.classList.add('hidden');
   } else if (state.gameRunning) {
-    playBtn.disabled = true;
-    text.textContent = 'В ИГРЕ';
-    stopBtn.classList.remove('hidden');
+    playBtn.disabled = true; text.textContent = 'В ИГРЕ'; stopBtn.classList.remove('hidden');
   } else {
-    playBtn.disabled = false;
-    text.textContent = 'ИГРАТЬ';
-    stopBtn.classList.add('hidden');
+    playBtn.disabled = false; text.textContent = 'ИГРАТЬ'; stopBtn.classList.add('hidden');
   }
 }
 
@@ -248,6 +334,7 @@ async function persistSettings() {
   state.settings = res.settings;
   state.sys = res.sys || state.sys;
   state.javaInfo = res.javaInfo !== undefined ? res.javaInfo : state.javaInfo;
+  state.wallpapers = res.wallpapers || state.wallpapers;
   state.uuid = res.uuid;
   $('profileUuid').textContent = state.uuid;
   $('heroRamStat').textContent = `${state.settings.ramMb} MB`;
@@ -266,10 +353,7 @@ async function startInAppUpdate() {
     const b = $(id);
     if (b) { b.disabled = true; b.textContent = 'Загрузка 0%...'; }
   }
-  const res = await window.boxLauncher.downloadUpdate(
-    state.pendingUpdate.downloadUrl,
-    state.pendingUpdate.assetName
-  );
+  const res = await window.boxLauncher.downloadUpdate(state.pendingUpdate.downloadUrl, state.pendingUpdate.assetName);
   if (!res.ok) {
     for (const id of ['btnInstallUpdate', 'btnSettingsInstallUpdate']) {
       const b = $(id);
@@ -287,16 +371,12 @@ async function runUpdateCheck(manual = false) {
     state.pendingUpdate = res;
     $('updateBannerText').textContent = `Доступна версия v${res.latestVersion} (у вас v${res.currentVersion})`;
     $('updateBanner').classList.remove('hidden');
-    if (st) st.textContent = `Доступна новая версия v${res.latestVersion} (сейчас v${res.currentVersion})`;
+    if (st) st.textContent = `Доступна версия v${res.latestVersion} (сейчас v${res.currentVersion})`;
     $('btnSettingsInstallUpdate').classList.remove('hidden');
-    appendLog(`[Updater] Найдено обновление v${res.latestVersion} (${res.assetName})`);
+    appendLog(`[Updater] Найдено обновление v${res.latestVersion}`);
     if (manual) showToast(`Доступна версия v${res.latestVersion}!`);
   } else {
-    if (st) {
-      st.textContent = res.ok
-        ? `Установлена последняя версия v${res.currentVersion}`
-        : `Версия v${state.appVersion} (не удалось проверить GitHub)`;
-    }
+    if (st) st.textContent = res.ok ? `Установлена последняя версия v${res.currentVersion}` : `Версия v${state.appVersion}`;
     if (manual) showToast(res.ok ? `У вас последняя версия v${res.currentVersion}` : 'Нет связи с GitHub');
   }
 }
@@ -305,9 +385,91 @@ function bindEvents() {
   $('btnMinimize').addEventListener('click', () => window.boxLauncher.minimize());
   $('btnClose').addEventListener('click', () => window.boxLauncher.close());
 
-  document.querySelectorAll('.nav-item').forEach(btn => {
-    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  // Auth events
+  $('authTabLogin').addEventListener('click', () => setAuthMode('login'));
+  $('authTabRegister').addEventListener('click', () => setAuthMode('register'));
+  $('authUsername').addEventListener('input', updateNickAvailabilityHint);
+
+  document.querySelectorAll('.wp-dot').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      state.settings.wallpaperId = btn.dataset.authWp;
+      state.settings.bgStyle = 'wallpaper';
+      const wpUrl = state.wallpapers[state.settings.wallpaperId];
+      if (wpUrl) $('wallpaperLayer').style.backgroundImage = `url("${wpUrl}")`;
+      document.querySelectorAll('.wp-dot').forEach(b => b.classList.toggle('active', b === btn));
+      await persistSettings();
+    });
   });
+
+  $('authForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const nick = $('authUsername').value.trim();
+    const pass = $('authPassword').value;
+    const remember = $('authRemember').checked;
+    const errEl = $('authError');
+    errEl.classList.add('hidden');
+
+    if (state.authMode === 'register') {
+      const confirm = $('authPasswordConfirm').value;
+      if (pass !== confirm) {
+        errEl.textContent = 'Пароли не совпадают!';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      const res = await window.boxLauncher.register(nick, pass, remember);
+      if (!res.ok) {
+        errEl.textContent = res.error;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      state.user = res.user;
+      state.uuid = res.uuid;
+      state.settings.username = res.user.username;
+      appendLog(`[Auth] Аккаунт "${res.user.username}" успешно зарегистрирован!`);
+      showToast(`Добро пожаловать, ${res.user.username}!`);
+      showMainView();
+    } else {
+      const res = await window.boxLauncher.login(nick, pass, remember);
+      if (!res.ok) {
+        errEl.textContent = res.error;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      state.user = res.user;
+      state.uuid = res.uuid;
+      state.settings.username = res.user.username;
+      appendLog(`[Auth] Вход выполнен: ${res.user.username}`);
+      showToast(`С возвращением, ${res.user.username}!`);
+      showMainView();
+    }
+  });
+
+  const handleLogout = async () => {
+    await window.boxLauncher.logout();
+    state.user = null;
+    $('authPassword').value = '';
+    $('authPasswordConfirm').value = '';
+    showAuthView(1);
+    showToast('Вы вышли из аккаунта');
+  };
+  $('btnSidebarLogout').addEventListener('click', handleLogout);
+  $('btnProfileLogout').addEventListener('click', handleLogout);
+
+  $('btnChangePass').addEventListener('click', async () => {
+    const oldP = $('oldPassInput').value;
+    const newP = $('newPassInput').value;
+    const res = await window.boxLauncher.changePassword(oldP, newP);
+    if (!res.ok) {
+      showToast(`Ошибка: ${res.error}`);
+    } else {
+      $('oldPassInput').value = '';
+      $('newPassInput').value = '';
+      showToast('Пароль успешно изменён!');
+    }
+  });
+
+  // Navigation
+  document.querySelectorAll('.nav-item').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
   $('sidebarProfileBtn').addEventListener('click', () => switchTab('profile'));
 
   $('btnOpenGameDir').addEventListener('click', () => window.boxLauncher.openFolder('game'));
@@ -319,21 +481,6 @@ function bindEvents() {
     showToast('IP скопирован: mc.ndze.com');
   });
 
-  const syncNick = async (raw) => {
-    const clean = raw.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 16) || 'NdzePlayer';
-    state.settings.username = clean;
-    $('homeUsername').value = clean;
-    $('profileUsername').value = clean;
-    await persistSettings();
-    updateAvatars(clean);
-  };
-
-  $('homeUsername').addEventListener('change', (e) => syncNick(e.target.value));
-  $('btnSaveProfile').addEventListener('click', async () => {
-    await syncNick($('profileUsername').value);
-    showToast(`Профиль сохранён: ${state.settings.username}`);
-  });
-
   $('btnMaxFpsPreset').addEventListener('click', async () => {
     for (const m of state.curatedMods) state.settings.enabledMods[m.slug] = true;
     await persistSettings();
@@ -341,11 +488,69 @@ function bindEvents() {
     showToast('Все FPS-моды включены');
   });
 
-  $('ramSlider').addEventListener('input', (e) => { $('ramValueLabel').textContent = `${e.target.value} MB`; });
-  $('ramSlider').addEventListener('change', async (e) => {
-    state.settings.ramMb = Number(e.target.value);
+  // Customization Studio Controls
+  $('btnBrowseWallpaper').addEventListener('click', async () => {
+    const res = await window.boxLauncher.browseWallpaper();
+    if (!res) return;
+    state.settings = res.settings;
+    state.wallpapers = res.wallpapers;
+    applyAllCustomizations();
+    showToast('Свои обои установлены!');
+  });
+
+  document.querySelectorAll('.wp-card').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const pick = btn.dataset.wpPick;
+      if (pick === 'custom' && !state.wallpapers.custom) {
+        $('btnBrowseWallpaper').click();
+        return;
+      }
+      state.settings.wallpaperId = pick;
+      state.settings.bgStyle = pick === 'none' ? 'clean' : 'wallpaper';
+      applyAllCustomizations();
+      await persistSettings();
+    });
+  });
+
+  $('dimSlider').addEventListener('input', (e) => {
+    state.settings.wallpaperDim = Number(e.target.value);
+    applyAllCustomizations();
+  });
+  $('dimSlider').addEventListener('change', () => persistSettings());
+
+  document.querySelectorAll('.theme-chip').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      state.settings.accentTheme = btn.dataset.themePick;
+      applyAllCustomizations();
+      await persistSettings();
+    });
+  });
+
+  const bindSeg = (attr, key) => {
+    document.querySelectorAll(`[data-${attr}-pick]`).forEach(btn => {
+      btn.addEventListener('click', async () => {
+        state.settings[key] = btn.getAttribute(`data-${attr}-pick`);
+        applyAllCustomizations();
+        await persistSettings();
+      });
+    });
+  };
+  bindSeg('radius', 'borderRadius');
+  bindSeg('font', 'fontStyle');
+  bindSeg('density', 'uiDensity');
+  bindSeg('sidebar', 'sidebarPosition');
+  bindSeg('playbtn', 'playBtnStyle');
+  bindSeg('bg', 'bgStyle');
+
+  $('chkNeonGlow').addEventListener('change', async (e) => {
+    state.settings.neonGlow = e.target.checked;
+    applyAllCustomizations();
     await persistSettings();
   });
+
+  // Settings
+  $('ramSlider').addEventListener('input', (e) => { $('ramValueLabel').textContent = `${e.target.value} MB`; });
+  $('ramSlider').addEventListener('change', async (e) => { state.settings.ramMb = Number(e.target.value); await persistSettings(); });
 
   document.querySelectorAll('#jvmPresetRow .preset-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
@@ -356,23 +561,12 @@ function bindEvents() {
     });
   });
 
-  $('chkAutoConnect').addEventListener('change', async (e) => {
-    state.settings.autoConnect = e.target.checked;
-    await persistSettings();
-    updateLaunchIdleText();
-  });
-  $('chkCloseOnLaunch').addEventListener('change', async (e) => {
-    state.settings.closeOnLaunch = e.target.checked;
-    await persistSettings();
-  });
-  $('chkFullscreen').addEventListener('change', async (e) => {
-    state.settings.fullscreen = e.target.checked;
-    await persistSettings();
-  });
+  $('chkAutoConnect').addEventListener('change', async (e) => { state.settings.autoConnect = e.target.checked; await persistSettings(); updateLaunchIdleText(); });
+  $('chkCloseOnLaunch').addEventListener('change', async (e) => { state.settings.closeOnLaunch = e.target.checked; await persistSettings(); });
+  $('chkFullscreen').addEventListener('change', async (e) => { state.settings.fullscreen = e.target.checked; await persistSettings(); });
   $('selResolution').addEventListener('change', async (e) => {
     const [w, h] = e.target.value.split('x').map(Number);
-    state.settings.resolutionWidth = w;
-    state.settings.resolutionHeight = h;
+    state.settings.resolutionWidth = w; state.settings.resolutionHeight = h;
     await persistSettings();
   });
 
@@ -385,42 +579,16 @@ function bindEvents() {
   $('btnBrowseJava').addEventListener('click', async () => {
     const info = await window.boxLauncher.browseJava();
     if (!info) return;
-    state.javaInfo = info;
-    state.settings.javaPath = info.path;
+    state.javaInfo = info; state.settings.javaPath = info.path;
     await persistSettings();
     renderJavaStatus();
   });
 
-  document.querySelectorAll('.theme-chip').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      state.settings.accentTheme = btn.dataset.themePick;
-      applyTheme(state.settings.accentTheme);
-      await persistSettings();
-    });
-  });
-
-  document.querySelectorAll('.bg-chip').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      state.settings.bgStyle = btn.dataset.bgPick;
-      applyAppearance(state.settings.bgStyle, state.settings.neonGlow);
-      await persistSettings();
-    });
-  });
-
-  $('chkNeonGlow').addEventListener('change', async (e) => {
-    state.settings.neonGlow = e.target.checked;
-    applyAppearance(state.settings.bgStyle, state.settings.neonGlow);
-    await persistSettings();
-  });
-
   $('btnClearLogs').addEventListener('click', () => { state.logs = []; $('consoleOutput').innerHTML = ''; });
-  $('btnCopyLogs').addEventListener('click', () => {
-    navigator.clipboard.writeText(state.logs.join('\n'));
-    showToast('Логи скопированы');
-  });
+  $('btnCopyLogs').addEventListener('click', () => { navigator.clipboard.writeText(state.logs.join('\n')); showToast('Логи скопированы'); });
 
+  // Launch & Stop
   $('btnPlay').addEventListener('click', async () => {
-    await syncNick($('homeUsername').value);
     $('progressFill').style.width = '4%';
     $('progressStage').textContent = `Подготовка ${state.settings.selectedVersion}...`;
     $('progressDetail').textContent = 'Проверка файлов';
@@ -433,10 +601,9 @@ function bindEvents() {
       switchTab('console');
     }
   });
-
   $('btnKillGame').addEventListener('click', () => window.boxLauncher.killGame());
 
-  // Updater triggers
+  // Updater
   $('btnCheckUpdate').addEventListener('click', () => runUpdateCheck(true));
   $('btnSettingsCheckUpdate').addEventListener('click', () => runUpdateCheck(true));
   $('btnInstallUpdate').addEventListener('click', startInAppUpdate);
@@ -474,16 +641,25 @@ async function bootstrap() {
   state.settings = data.settings;
   state.sys = data.sys;
   state.javaInfo = data.javaInfo;
+  state.user = data.user;
+  state.wallpapers = data.wallpapers || {};
   state.supportedVersions = data.supportedVersions || [];
   state.curatedMods = data.curatedMods || [];
   state.uuid = data.uuid;
-  state.appVersion = data.appVersion || '2.1.0';
+  state.appVersion = data.appVersion || '2.2.0';
   state.isLaunching = data.isLaunching;
   state.gameRunning = data.gameRunning;
 
   $('appVersionPill').textContent = `v${state.appVersion}`;
-  renderAllFields();
-  appendLog(`[Launcher] NDZE Box Launcher v${state.appVersion} • Версии: 1.21.4, 1.21.11, 26.3`);
+  applyAllCustomizations();
+
+  if (state.user && state.user.username) {
+    showMainView();
+  } else {
+    showAuthView(data.registeredCount || 0);
+  }
+
+  appendLog(`[Launcher] NDZE Box Launcher v${state.appVersion} готов (mc.ndze.com)`);
   runUpdateCheck(false);
 }
 
