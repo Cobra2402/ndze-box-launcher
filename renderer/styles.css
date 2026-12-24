@@ -380,12 +380,34 @@ html[data-sidebar="right"] .content { order: 1; }
 .side-logout:hover { color: #fca5a5; border-color: var(--danger); }
 
 /* Content */
-.content { min-height: 0; overflow-y: auto; padding-right: 2px; }
-.content::-webkit-scrollbar { width: 5px; }
-.content::-webkit-scrollbar-thumb { background: var(--border-hover); border-radius: 99px; }
+.content { min-height: 0; overflow-y: auto; padding-right: 2px; display: flex; flex-direction: column; }
+.content::-webkit-scrollbar,
+.home-scroll::-webkit-scrollbar { width: 5px; }
+.content::-webkit-scrollbar-thumb,
+.home-scroll::-webkit-scrollbar-thumb { background: var(--border-hover); border-radius: 99px; }
 
-.tab-panel { display: none; flex-direction: column; gap: 12px; height: 100%; }
+.tab-panel { display: none; flex-direction: column; gap: 12px; min-height: 100%; height: auto; padding-bottom: 10px; }
 .tab-panel.active { display: flex; }
+
+/* Home panel: scrollable upper dashboard + pinned non-overlapping bottom dock */
+.tab-panel.home-panel {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: 0;
+  gap: 10px;
+}
+
+.home-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding-right: 4px;
+  padding-bottom: 4px;
+}
 
 .update-banner {
   padding: 9px 14px;
@@ -457,10 +479,9 @@ html[data-sidebar="right"] .content { order: 1; }
   display: grid;
   grid-template-columns: 1.42fr 1fr;
   gap: 11px;
-  flex: 1;
-  min-height: 0;
+  align-items: start;
 }
-.dash-col { display: flex; flex-direction: column; gap: 11px; min-height: 0; }
+.dash-col { display: flex; flex-direction: column; gap: 11px; }
 
 .quick-preset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .qpreset-btn {
@@ -628,7 +649,15 @@ html[data-sidebar="right"] .content { order: 1; }
 .mini-chip strong { color: var(--text); }
 
 /* Launch Dock & Play Button Styles */
-.launch-dock { padding: 13px 16px; display: flex; align-items: center; gap: 16px; margin-top: auto; }
+.launch-dock {
+  flex-shrink: 0;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: rgba(15, 20, 31, 0.98);
+  border-color: var(--border-hover);
+}
 .progress-area { flex: 1; display: flex; flex-direction: column; gap: 6px; }
 .progress-top { display: flex; justify-content: space-between; gap: 10px; }
 .progress-stage { font-size: 12.5px; font-weight: 700; }

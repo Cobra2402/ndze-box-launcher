@@ -17,7 +17,7 @@
       <div class="titlebar-left">
         <span class="brand-dot"></span>
         <span class="brand-title">NDZE <span class="accent-text">BOX</span> LAUNCHER</span>
-        <span class="pill" id="appVersionPill">v2.2.0</span>
+        <span class="pill" id="appVersionPill">v2.3.1</span>
         <span class="pill pill-java" id="javaStatusPill">Java: ...</span>
       </div>
       <div class="titlebar-controls">
@@ -123,17 +123,18 @@
 
       <main class="content">
         <!-- TAB 1: RICH DASHBOARD HOME -->
-        <section class="tab-panel active" id="tab-home">
-          <div class="update-banner surface hidden" id="updateBanner">
-            <div class="update-info">
-              <span class="tag-accent">ОБНОВЛЕНИЕ</span>
-              <span id="updateBannerText">Доступна новая версия NDZE Box Launcher!</span>
+        <section class="tab-panel active home-panel" id="tab-home">
+          <div class="home-scroll">
+            <div class="update-banner surface hidden" id="updateBanner">
+              <div class="update-info">
+                <span class="tag-accent">ОБНОВЛЕНИЕ</span>
+                <span id="updateBannerText">Доступна новая версия NDZE Box Launcher!</span>
+              </div>
+              <button class="btn-play compact" id="btnInstallUpdate">⬇ Обновить</button>
             </div>
-            <button class="btn-play compact" id="btnInstallUpdate">⬇ Обновить</button>
-          </div>
 
-          <!-- Anime Art Hero Banner + Quick Wallpapers & Social Links -->
-          <div class="hero-banner surface" id="heroBanner">
+            <!-- Anime Art Hero Banner + Quick Wallpapers & Social Links -->
+            <div class="hero-banner surface" id="heroBanner">
             <div class="hero-banner-overlay">
               <div class="hero-top-row">
                 <div class="hero-title-wrap">
@@ -264,8 +265,9 @@
               </div>
             </div>
           </div>
+          </div><!-- /.home-scroll -->
 
-          <!-- Bottom Launch Bar -->
+          <!-- Bottom Launch Bar (always pinned cleanly, never overlaps content) -->
           <div class="launch-dock surface">
             <div class="progress-area">
               <div class="progress-top">
