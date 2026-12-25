@@ -44,6 +44,7 @@ const DEFAULT_SETTINGS = {
   jvmPreset: 'pvp-g1gc',
   renderEngine: 'vulkan', // vulkan (VulkanMod) | opengl (Sodium)
   potatoMode: false, // Ultra-low-spec PC mode (6 chunks, min particles, 0 shadows, 0 animations)
+  highPriority: true, // Boost javaw.exe to AboveNormal Windows priority for smooth PvP frames
   enabledMods: {
     'fabric-api': true,
     'vulkanmod': true,
@@ -52,6 +53,9 @@ const DEFAULT_SETTINGS = {
     'ferrite-core': true,
     'immediatelyfast': true,
     'entityculling': true,
+    'badoptimizations': true,
+    'krypton': true,
+    'dynamic-fps': true,
     'modmenu': true,
     'appleskin': true
   },
@@ -116,6 +120,7 @@ function loadSettings() {
         serverHost: (!parsed.serverHost || parsed.serverHost === 'localhost') ? 'mc.ndze.com' : parsed.serverHost,
         renderEngine: parsed.renderEngine === 'opengl' ? 'opengl' : 'vulkan',
         potatoMode: Boolean(parsed.potatoMode),
+        highPriority: parsed.highPriority !== false,
         enabledMods: {
           ...DEFAULT_SETTINGS.enabledMods,
           ...(parsed.enabledMods || {})

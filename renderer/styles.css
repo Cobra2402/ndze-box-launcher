@@ -837,6 +837,103 @@ html[data-glow="on"] .btn-play { box-shadow: 0 0 22px var(--accent-soft); }
 }
 .seg-btn.active { border-color: var(--accent); background: var(--accent); color: #0b0e14; font-weight: 800; }
 
+/* Optimizer & Diagnostics Tab */
+.opt-hero {
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+}
+.opt-score-box {
+  width: 74px;
+  height: 74px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 2px solid var(--accent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.opt-score-box.tier-weak { border-color: #f59e0b; }
+.opt-score-box.tier-high { border-color: var(--success); }
+.opt-score-num { font-size: 26px; font-weight: 900; line-height: 1; color: var(--text); }
+.opt-score-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.opt-hero-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.opt-hero-tags { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.opt-fps-pill {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgba(34, 197, 94, 0.14);
+  color: var(--success);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+}
+.opt-advice { font-size: 12.5px; color: #dbe4f5; line-height: 1.42; }
+
+.opt-two-col { display: grid; grid-template-columns: 1.25fr 1fr; gap: 11px; }
+.opt-action-list, .opt-procs-list { display: flex; flex-direction: column; gap: 6px; }
+.opt-action-item {
+  font-size: 11.5px;
+  color: var(--text);
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  border-left: 3px solid var(--accent);
+  line-height: 1.35;
+}
+.opt-action-item.warn {
+  border-left-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.1);
+  color: #fde68a;
+}
+
+.proc-row { display: flex; flex-direction: column; gap: 3px; }
+.proc-head { display: flex; justify-content: space-between; font-size: 11.5px; }
+.proc-name { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+.proc-mb { color: var(--muted); font-family: Consolas, monospace; font-size: 11px; }
+.proc-bar-track { height: 5px; border-radius: 99px; background: #0b0e14; overflow: hidden; }
+.proc-bar-fill { height: 100%; background: var(--accent-2); }
+
+.opt-checklist-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+.check-card {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-left: 3px solid var(--success);
+}
+.check-card.status-warn { border-left-color: #f59e0b; }
+.check-card.status-bad { border-left-color: var(--danger); }
+.check-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.check-title { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.check-dot { font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 99px; background: rgba(34,197,94,0.16); color: var(--success); }
+.check-card.status-warn .check-dot { background: rgba(245,158,11,0.16); color: #fbbf24; }
+.check-card.status-bad .check-dot { background: rgba(239,68,68,0.16); color: #f87171; }
+.check-val { font-size: 12.5px; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.check-hint { font-size: 10.5px; color: var(--muted); line-height: 1.32; }
+
+.opt-levels-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+.level-card {
+  padding: 11px 12px;
+  border-radius: calc(var(--radius) - 2px);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.level-card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.level-card.active { border-color: var(--accent); background: var(--accent-soft); }
+.level-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; }
+.level-tag { font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 5px; background: var(--surface); color: var(--accent); border: 1px solid var(--border); }
+.level-desc { font-size: 10.8px; color: var(--muted); line-height: 1.35; }
+
 /* Mods */
 .mods-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .mod-card { padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }

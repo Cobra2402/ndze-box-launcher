@@ -12,21 +12,42 @@ const auth = require('./core/auth');
 const { ensureNdzeServerPinned, readServersList } = require('./core/serversDat');
 const { ensureMinimalVisualsPack } = require('./core/visuals');
 const { isVulkanSupportedForVersion } = require('./core/modrinth');
-const { diagnosePc } = require('./core/pcOptimizer');
+const { diagnosePc, cleanTempAndLogs } = require('./core/pcOptimizer');
 
 async function runTests() {
-  console.log('=== NDZE Launcher v2.6.0 Full Self-Test ===');
+  console.log('=== NDZE Launcher v2.7.0 Full Self-Test ===');
 
-  assert.strictEqual(compareSemver('2.6.0', '2.5.0'), 1);
-  assert.strictEqual(compareSemver('2.6.0', '2.6.0'), 0);
+  assert.strictEqual(compareSemver('2.7.0', '2.6.0'), 1);
+  assert.strictEqual(compareSemver('2.7.0', '2.7.0'), 0);
   console.log('[PASS] Updater semver OK');
 
-  // Verify PC Hardware Analyzer & Weak PC Optimizer
-  const diag = await diagnosePc();
+  // Verify 6-Point PC Diagnostics, Action Plan, Top Processes & Cache Cleaner
+  const javaProbe = findBestJava('', 21);
+  const diag = await diagnosePc(javaProbe);
   assert(typeof diag.score === 'number' && diag.score >= 0 && diag.score <= 100, 'Bad PC score');
   assert(['weak', 'medium', 'high'].includes(diag.tier), 'Bad PC tier');
-  assert(diag.recommendedProfile && diag.recommendedProfile.ramMb >= 1536, 'Bad recommended RAM');
-  console.log(`[PASS] PC Diagnosis OK: ${diag.tierLabel} (${diag.score}/100) | GPU: ${diag.hardware.gpuName} | VulkanSafe=${diag.hardware.vulkanSafe} | SafeRAM=${diag.recommendedProfile.ramMb}MB`);
+  assert(Array.isArray(diag.checklist) && diag.checklist.length === 6, 'Expected 6-point checklist');
+  assert(Array.isArray(diag.actionPlan) && diag.actionPlan.length >= 2, 'Expected actionPlan recommendations');
+  assert(typeof diag.estimatedFps === 'string' && diag.estimatedFps.includes('FPS'), 'Expected estimatedFps');
+  assert(diag.recommendedProfile && diag.recommendedProfile.ramMb >= 1536 && diag.recommendedProfile.highPriority === true, 'Bad recommended profile');
+  console.log(`[PASS] 6-Point PC Diagnosis OK: ${diag.tierLabel} (${diag.score}/100, ${diag.estimatedFps}) | TopProcs=${diag.topProcesses.length} | SafeRAM=${diag.recommendedProfile.ramMb}MB`);
+
+  // Verify Cache/Log Cleaner safely removes logs & crash-reports without touching saves
+  const cleanTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ndze-clean-'));
+  try {
+    const logsDir = path.join(cleanTmp, 'instances', '1.21.4', 'logs');
+    const savesDir = path.join(cleanTmp, 'instances', '1.21.4', 'saves');
+    fs.mkdirSync(logsDir, { recursive: true });
+    fs.mkdirSync(savesDir, { recursive: true });
+    fs.writeFileSync(path.join(logsDir, 'old.log.gz'), 'dummy-log-bytes');
+    fs.writeFileSync(path.join(savesDir, 'world.dat'), 'keep-me');
+    const cleaned = cleanTempAndLogs(cleanTmp);
+    assert.strictEqual(cleaned.removedFiles, 1, 'Expected 1 log file removed');
+    assert(fs.existsSync(path.join(savesDir, 'world.dat')), 'Saves must NEVER be deleted');
+    console.log(`[PASS] Cache/Log cleaner OK (removed=${cleaned.removedFiles}, saves intact)`);
+  } finally {
+    fs.rmSync(cleanTmp, { recursive: true, force: true });
+  }
 
   // Verify Potato Mode writes 6 chunks & 0 shadows into options.txt
   const potTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ndze-pot-'));

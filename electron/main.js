@@ -10,7 +10,7 @@ const updater = require('../core/updater');
 const auth = require('../core/auth');
 const stats = require('../core/stats');
 const { ensureNdzeServerPinned } = require('../core/serversDat');
-const { diagnosePc } = require('../core/pcOptimizer');
+const { diagnosePc, cleanTempAndLogs } = require('../core/pcOptimizer');
 
 let mainWindow = null;
 let gameProcess = null;
@@ -288,10 +288,33 @@ ipcMain.handle('url:openExternal', async (_event, url) => {
   return false;
 });
 
+function getCurrentJavaInfo() {
+  const s = config.loadSettings();
+  const verObj = config.SUPPORTED_VERSIONS.find(v => v.id === s.selectedVersion) || config.SUPPORTED_VERSIONS[0];
+  return findBestJava(s.javaPath, verObj.javaMajor, config.RUNTIMES_DIR, false);
+}
+
+function buildOptimizedMods(curMods, useVulkan) {
+  return {
+    ...(curMods || {}),
+    'fabric-api': true,
+    'vulkanmod': useVulkan,
+    'sodium': true,
+    'lithium': true,
+    'ferrite-core': true,
+    'entityculling': true,
+    'badoptimizations': true,
+    'krypton': true,
+    'dynamic-fps': true
+  };
+}
+
 ipcMain.handle('pc:metrics', () => stats.getPcMetrics());
-ipcMain.handle('pc:diagnose', () => diagnosePc());
+ipcMain.handle('pc:diagnose', () => diagnosePc(getCurrentJavaInfo()));
+ipcMain.handle('pc:cleanCache', () => cleanTempAndLogs(config.APP_DATA_ROOT));
+
 ipcMain.handle('pc:autoOptimize', async () => {
-  const diag = await diagnosePc();
+  const diag = await diagnosePc(getCurrentJavaInfo());
   const cur = config.loadSettings();
   const rec = diag.recommendedProfile;
   const next = {
@@ -300,22 +323,82 @@ ipcMain.handle('pc:autoOptimize', async () => {
     ramMb: rec.ramMb,
     jvmPreset: rec.jvmPreset,
     renderEngine: rec.renderEngine,
+    highPriority: rec.highPriority !== false,
     closeOnLaunch: rec.closeOnLaunch,
     resolutionWidth: rec.resolutionWidth,
     resolutionHeight: rec.resolutionHeight,
     fullscreen: false,
     bgStyle: rec.bgStyle || cur.bgStyle,
     neonGlow: rec.neonGlow !== undefined ? rec.neonGlow : cur.neonGlow,
-    enabledMods: {
-      ...cur.enabledMods,
-      'fabric-api': true,
-      'vulkanmod': rec.renderEngine === 'vulkan',
-      'sodium': true,
-      'lithium': true,
-      'ferrite-core': true,
-      'entityculling': true
-    }
+    enabledMods: buildOptimizedMods(cur.enabledMods, rec.renderEngine === 'vulkan')
   };
+  config.saveSettings(next);
+  return { settings: next, diag };
+});
+
+ipcMain.handle('pc:applyLevel', async (_event, level) => {
+  const diag = await diagnosePc(getCurrentJavaInfo());
+  const cur = config.loadSettings();
+  const sys = config.getSystemInfo(cur.selectedVersion);
+  const engine = diag.hardware.vulkanSafe ? 'vulkan' : 'opengl';
+  const safeRam = diag.recommendedProfile.ramMb;
+  let next;
+
+  if (level === 'potato') {
+    next = {
+      ...cur,
+      potatoMode: true,
+      ramMb: Math.max(1536, Math.min(2048, safeRam)),
+      jvmPreset: 'low-ram',
+      renderEngine: engine,
+      highPriority: true,
+      closeOnLaunch: true,
+      resolutionWidth: 1024,
+      resolutionHeight: 600,
+      fullscreen: false,
+      bgStyle: 'clean',
+      neonGlow: false,
+      enabledMods: buildOptimizedMods(cur.enabledMods, engine === 'vulkan')
+    };
+  } else if (level === 'esports') {
+    next = {
+      ...cur,
+      potatoMode: false,
+      ramMb: Math.min(sys.maxSelectableRamMb, Math.max(3072, safeRam)),
+      jvmPreset: 'pvp-g1gc',
+      renderEngine: engine,
+      highPriority: true,
+      closeOnLaunch: true,
+      resolutionWidth: 1920,
+      resolutionHeight: 1080,
+      fullscreen: false,
+      visuals: {
+        enabled: true,
+        crosshair: 'cross',
+        minimalHotbar: true,
+        lowFire: true,
+        clearOverlay: true,
+        cleanCamera: true
+      },
+      enabledMods: buildOptimizedMods(cur.enabledMods, engine === 'vulkan')
+    };
+  } else {
+    // 'balanced'
+    next = {
+      ...cur,
+      potatoMode: false,
+      ramMb: safeRam,
+      jvmPreset: 'pvp-g1gc',
+      renderEngine: engine,
+      highPriority: true,
+      closeOnLaunch: true,
+      resolutionWidth: 1280,
+      resolutionHeight: 720,
+      fullscreen: false,
+      enabledMods: buildOptimizedMods(cur.enabledMods, engine === 'vulkan')
+    };
+  }
+
   config.saveSettings(next);
   return { settings: next, diag };
 });

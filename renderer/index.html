@@ -17,7 +17,7 @@
       <div class="titlebar-left">
         <img src="../assets/icon.png" class="brand-icon-img" alt="NDZE" />
         <span class="brand-title">NDZE <span class="accent-text">LAUNCHER</span></span>
-        <span class="pill" id="appVersionPill">v2.6.0</span>
+        <span class="pill" id="appVersionPill">v2.7.0</span>
         <span class="pill pill-java" id="engineStatusPill">Vulkan API ✔</span>
         <span class="pill pill-java" id="javaStatusPill">Java: ...</span>
       </div>
@@ -98,9 +98,13 @@
           <button class="nav-item active" data-tab="home">
             <span class="nav-icon">▶</span><span>Играть</span>
           </button>
+          <button class="nav-item" data-tab="optimizer">
+            <span class="nav-icon">◈</span><span>Оптимизация</span>
+            <span class="nav-badge" id="optScoreBadge">ПК</span>
+          </button>
           <button class="nav-item" data-tab="mods">
             <span class="nav-icon">⚡</span><span>FPS Моды</span>
-            <span class="nav-badge" id="modsCountBadge">8</span>
+            <span class="nav-badge" id="modsCountBadge">11</span>
           </button>
           <button class="nav-item" data-tab="customize">
             <span class="nav-icon">✦</span><span>Кастомизация</span>
@@ -306,7 +310,85 @@
           </div>
         </section>
 
-        <!-- TAB 2: FPS MODS & VULKAN ENGINE -->
+        <!-- TAB 2: INTERACTIVE PC DIAGNOSTICS & SMART OPTIMIZER -->
+        <section class="tab-panel" id="tab-optimizer">
+          <div class="panel-header">
+            <div>
+              <h2>Диагностика и Оптимизация ПК</h2>
+              <p class="panel-sub">Запусти проверку и сразу пойми, что нужно твоему ПК для стабильного FPS без лагов</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn-secondary" id="btnOptRunCheck">🔍 Проверить ПК</button>
+              <button class="btn-secondary" id="btnOptCleanCache">🧹 Очистить кэш</button>
+              <button class="btn-play compact" id="btnOptAutoApply">⚡ Применить всё</button>
+            </div>
+          </div>
+
+          <!-- PC Score & Expected FPS Hero -->
+          <div class="card surface opt-hero" id="optSummaryCard">
+            <div class="opt-score-box" id="optScoreBox">
+              <div class="opt-score-num" id="optScoreVal">—</div>
+              <div class="opt-score-sub">из 100</div>
+            </div>
+            <div class="opt-hero-body">
+              <div class="opt-hero-tags">
+                <span class="hero-role-pill" id="optTierBadge">Анализ...</span>
+                <span class="opt-fps-pill" id="optEstFps">Оценка FPS...</span>
+              </div>
+              <div class="opt-advice" id="optTierAdvice">Нажмите «Проверить ПК», чтобы проанализировать CPU, ОЗУ, видеокарту, диск, сеть и Java.</div>
+            </div>
+          </div>
+
+          <!-- What Your PC Needs + Top RAM Consumers -->
+          <div class="opt-two-col">
+            <div class="card surface">
+              <div class="control-head" style="margin-bottom:0;">
+                <h3>Что нужно твоему ПК</h3>
+                <span class="muted-small">Персональный план</span>
+              </div>
+              <div class="opt-action-list" id="optActionList">
+                <div class="muted-small">Сканирование железа...</div>
+              </div>
+            </div>
+
+            <div class="card surface">
+              <div class="control-head" style="margin-bottom:0;">
+                <h3>Что сейчас ест ОЗУ (Топ-4)</h3>
+                <span class="muted-small" id="optRamFreeHint">Свободно: —</span>
+              </div>
+              <div class="opt-procs-list" id="optTopProcs">
+                <div class="muted-small">Сбор данных о процессах...</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 6-Point Live Hardware & System Audit -->
+          <div class="opt-checklist-grid" id="optChecklistGrid"></div>
+
+          <!-- 3 One-Click Optimization Levels -->
+          <div class="card surface">
+            <div class="control-head" style="margin-bottom:0;">
+              <h3>Выбери уровень оптимизации (1 клик)</h3>
+              <span class="muted-small">Включает BadOptimizations, Krypton, Dynamic FPS и AboveNormal CPU</span>
+            </div>
+            <div class="opt-levels-grid">
+              <button class="level-card" data-opt-level="potato" id="lvlPotato">
+                <div class="level-head"><span>🥔 Слабый ПК (Potato)</span><span class="level-tag">Макс FPS</span></div>
+                <div class="level-desc">6 чанков, Low RAM (1.5–2 ГБ), 0 теней/AO, 1024×600, чистый фон без анимаций.</div>
+              </button>
+              <button class="level-card" data-opt-level="balanced" id="lvlBalanced">
+                <div class="level-head"><span>⚖ Баланс (Оптимум)</span><span class="level-tag">Рекомендуем</span></div>
+                <div class="level-desc">8 чанков, Vulkan/Sodium, авто-ОЗУ, полный FPS-пак + AboveNormal приоритет.</div>
+              </button>
+              <button class="level-card" data-opt-level="esports" id="lvlEsports">
+                <div class="level-head"><span>🚀 Киберспорт (PvP)</span><span class="level-tag">1080p</span></div>
+                <div class="level-desc">Full HD 1080p, Vulkan API, NDZE Minimal Visuals (прицел/Low Fire), PvP G1GC.</div>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: FPS MODS & VULKAN ENGINE -->
         <section class="tab-panel" id="tab-mods">
           <div class="panel-header">
             <div>
@@ -541,6 +623,10 @@
                 <label class="switch"><input type="checkbox" id="chkPotatoMode" /><span class="switch-slider"></span></label>
               </div>
               <div class="switch-row">
+                <div class="switch-title">🚀 Повышенный приоритет игры (AboveNormal CPU)</div>
+                <label class="switch"><input type="checkbox" id="chkHighPriority" checked /><span class="switch-slider"></span></label>
+              </div>
+              <div class="switch-row">
                 <div class="switch-title">Авто-вход на mc.ndze.com</div>
                 <label class="switch"><input type="checkbox" id="chkAutoConnect" /><span class="switch-slider"></span></label>
               </div>
@@ -563,7 +649,7 @@
 
             <div class="card surface">
               <h3>Обновление лаунчера</h3>
-              <div class="muted-small" id="updateSettingsStatus">Текущая: v2.2.0 • Проверка GitHub...</div>
+              <div class="muted-small" id="updateSettingsStatus">Текущая: v2.7.0 • Проверка GitHub...</div>
               <div class="inline-row">
                 <button class="btn-secondary" id="btnSettingsCheckUpdate">↻ Проверить</button>
                 <button class="btn-play compact hidden" id="btnSettingsInstallUpdate">⬇ Обновить</button>

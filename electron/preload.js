@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('boxLauncher', {
   getPcMetrics: () => ipcRenderer.invoke('pc:metrics'),
   diagnosePc: () => ipcRenderer.invoke('pc:diagnose'),
   autoOptimizePc: () => ipcRenderer.invoke('pc:autoOptimize'),
+  applyOptimizeLevel: (level) => ipcRenderer.invoke('pc:applyLevel', level),
+  cleanCache: () => ipcRenderer.invoke('pc:cleanCache'),
   getStats: () => ipcRenderer.invoke('stats:get'),
   getScreenshots: () => ipcRenderer.invoke('screenshots:list'),
   fetchNews: () => ipcRenderer.invoke('news:fetch'),

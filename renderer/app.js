@@ -9,7 +9,7 @@ const state = {
   supportedVersions: [],
   curatedMods: [],
   uuid: '',
-  appVersion: '2.6.0',
+  appVersion: '2.7.0',
   pcDiag: null,
   authMode: 'login',
   pendingUpdate: null,
@@ -295,6 +295,98 @@ function renderScreenshots() {
   }
 }
 
+function renderOptimizerTab(diag) {
+  if (!diag) return;
+  const scoreEl = $('optScoreVal');
+  const boxEl = $('optScoreBox');
+  const badgeEl = $('optTierBadge');
+  const fpsEl = $('optEstFps');
+  const adviceEl = $('optTierAdvice');
+  const sideBadge = $('optScoreBadge');
+
+  if (scoreEl) scoreEl.textContent = String(diag.score);
+  if (sideBadge) sideBadge.textContent = String(diag.score);
+  if (boxEl) {
+    boxEl.classList.remove('tier-weak', 'tier-high');
+    if (diag.tier === 'weak') boxEl.classList.add('tier-weak');
+    else if (diag.tier === 'high') boxEl.classList.add('tier-high');
+  }
+  if (badgeEl) badgeEl.textContent = diag.tierLabel;
+  if (fpsEl) fpsEl.textContent = `Ожидаемо: ${diag.estimatedFps || '150+ FPS'}`;
+  if (adviceEl) adviceEl.textContent = diag.tierAdvice || '';
+
+  const freeHint = $('optRamFreeHint');
+  if (freeHint) freeHint.textContent = `Свободно: ${diag.hardware.freeRamGb} / ${diag.hardware.totalRamGb} ГБ`;
+
+  // Action plan + warnings
+  const actList = $('optActionList');
+  if (actList) {
+    actList.innerHTML = '';
+    for (const w of (diag.warnings || [])) {
+      const div = document.createElement('div');
+      div.className = 'opt-action-item warn';
+      div.textContent = `⚠ ${w}`;
+      actList.appendChild(div);
+    }
+    for (const step of (diag.actionPlan || [])) {
+      const div = document.createElement('div');
+      div.className = 'opt-action-item';
+      div.textContent = `✔ ${step}`;
+      actList.appendChild(div);
+    }
+  }
+
+  // Top 4 RAM consumers
+  const procEl = $('optTopProcs');
+  if (procEl) {
+    procEl.innerHTML = '';
+    const procs = diag.topProcesses || [];
+    if (procs.length === 0) {
+      procEl.innerHTML = '<div class="muted-small">Нет тяжёлых фоновых процессов</div>';
+    } else {
+      const maxMb = Math.max(512, ...procs.map(p => Number(p.mb) || 0));
+      for (const p of procs) {
+        const mb = Number(p.mb) || 0;
+        const pct = Math.min(100, Math.max(8, Math.round((mb / maxMb) * 100)));
+        const row = document.createElement('div');
+        row.className = 'proc-row';
+        row.innerHTML = `
+          <div class="proc-head"><span class="proc-name">${p.name}</span><span class="proc-mb">${mb} МБ</span></div>
+          <div class="proc-bar-track"><div class="proc-bar-fill" style="width:${pct}%"></div></div>
+        `;
+        procEl.appendChild(row);
+      }
+    }
+  }
+
+  // 6-card Live Checklist
+  const grid = $('optChecklistGrid');
+  if (grid && Array.isArray(diag.checklist)) {
+    grid.innerHTML = '';
+    const statusMap = { ok: 'ОК', warn: 'СОВЕТ', bad: 'ВНИМАНИЕ' };
+    for (const item of diag.checklist) {
+      const card = document.createElement('div');
+      card.className = `card surface check-card status-${item.status || 'ok'}`;
+      card.innerHTML = `
+        <div class="check-head">
+          <span class="check-title">${item.title}</span>
+          <span class="check-dot">${statusMap[item.status] || 'ОК'}</span>
+        </div>
+        <div class="check-val" title="${item.value}">${item.value}</div>
+        <div class="check-hint">${item.hint}</div>
+      `;
+      grid.appendChild(card);
+    }
+  }
+
+  // Highlight active optimization level card
+  const s = state.settings || {};
+  const activeLvl = s.potatoMode ? 'potato' : (s.resolutionWidth >= 1920 ? 'esports' : 'balanced');
+  document.querySelectorAll('[data-opt-level]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.optLevel === activeLvl);
+  });
+}
+
 async function runPcDiagnosis(verbose = false) {
   const diag = await window.boxLauncher.diagnosePc();
   state.pcDiag = diag;
@@ -308,6 +400,7 @@ async function runPcDiagnosis(verbose = false) {
     badge.textContent = `${diag.tierLabel} • ${diag.score}/100`;
     badge.classList.toggle('warn', diag.tier === 'weak');
   }
+  renderOptimizerTab(diag);
 
   // Automatically suggest Weak PC Mode if system is low-spec and not yet optimized
   const banner = $('weakPcBanner');
@@ -319,10 +412,10 @@ async function runPcDiagnosis(verbose = false) {
   }
 
   if (verbose) {
-    appendLog(`[PC Check] Оценка: ${diag.score}/100 (${diag.tierLabel}) | CPU: ${diag.hardware.cpuModel} (${diag.hardware.cpuCores} пот.) | RAM: ${diag.hardware.totalRamGb} ГБ (свободно ${diag.hardware.freeRamGb} ГБ) | GPU: ${diag.hardware.gpuName} | Vulkan: ${diag.hardware.vulkanSafe ? 'ДА' : 'НЕТ (OpenGL)'}`);
+    appendLog(`[PC Check] Оценка: ${diag.score}/100 (${diag.tierLabel}) | Ожидаемо: ${diag.estimatedFps} | CPU: ${diag.hardware.cpuModel} (${diag.hardware.cpuCores} пот.) | RAM: ${diag.hardware.totalRamGb} ГБ (свободно ${diag.hardware.freeRamGb} ГБ) | GPU: ${diag.hardware.gpuName} | Vulkan: ${diag.hardware.vulkanSafe ? 'ДА' : 'НЕТ (OpenGL)'}`);
     for (const w of diag.warnings) appendLog(`[WARN] ${w}`);
     appendLog(`[PC Check] Совет: ${diag.tierAdvice}`);
-    showToast(`${diag.tierLabel} (${diag.score}/100) — детали в Консоли`);
+    showToast(`Проверка готова: ${diag.tierLabel} (${diag.score}/100)`);
   }
 }
 
@@ -332,10 +425,29 @@ async function applyAutoOptimize() {
   state.pcDiag = res.diag;
   $('weakPcBanner').classList.add('hidden');
   renderAllFields();
-  await runPcDiagnosis(false);
+  renderOptimizerTab(res.diag);
   const modeStr = res.settings.potatoMode ? 'Режим Слабого ПК (6 чанков, Low RAM)' : `Оптимум (${res.settings.ramMb} МБ RAM, ${res.settings.renderEngine.toUpperCase()})`;
   appendLog(`[PC Optimizer] Применена авто-оптимизация: ${modeStr}`);
   showToast(`⚡ Готово: ${modeStr}`);
+}
+
+async function applyOptimizeLevel(level) {
+  const res = await window.boxLauncher.applyOptimizeLevel(level);
+  state.settings = res.settings;
+  state.pcDiag = res.diag;
+  $('weakPcBanner').classList.add('hidden');
+  renderAllFields();
+  renderOptimizerTab(res.diag);
+  const names = { potato: '🥔 Слабый ПК (Potato)', balanced: '⚖ Баланс (Оптимум)', esports: '🚀 Киберспорт (1080p)' };
+  appendLog(`[PC Optimizer] Применён уровень: ${names[level] || level} (${res.settings.ramMb} МБ RAM, ${res.settings.renderEngine.toUpperCase()})`);
+  showToast(`Применено: ${names[level] || level}`);
+}
+
+async function runCleanCache() {
+  const res = await window.boxLauncher.cleanCache();
+  appendLog(`[PC Optimizer] Очистка кэша/логов: удалено ${res.removedFiles} файлов, освобождено ${res.freedMb} МБ.`);
+  showToast(res.removedFiles > 0 ? `🧹 Удалено ${res.removedFiles} файлов (${res.freedMb} МБ)` : '🧹 Кэш и логи уже чистые!');
+  await runPcDiagnosis(false);
 }
 async function loadNewsFeed() {
   const listEl = $('newsList');
@@ -477,6 +589,8 @@ function renderAllFields() {
   $('chkAutoConnect').checked = Boolean(s.autoConnect);
   const potChk = $('chkPotatoMode');
   if (potChk) potChk.checked = Boolean(s.potatoMode);
+  const prioChk = $('chkHighPriority');
+  if (prioChk) prioChk.checked = s.highPriority !== false;
   $('chkCloseOnLaunch').checked = Boolean(s.closeOnLaunch);
   $('chkFullscreen').checked = Boolean(s.fullscreen);
   $('selResolution').value = `${s.resolutionWidth}x${s.resolutionHeight}`;
@@ -495,6 +609,7 @@ function renderAllFields() {
   renderVersions();
   renderJavaStatus();
   renderMods();
+  if (state.pcDiag) renderOptimizerTab(state.pcDiag);
   updateLaunchUi();
   updateLaunchIdleText();
 }
@@ -687,13 +802,33 @@ function bindEvents() {
   if (openShotsBtn) openShotsBtn.addEventListener('click', () => window.boxLauncher.openFolder('screenshots'));
 
   const pcCheckBtn = $('btnRunPcCheck');
-  if (pcCheckBtn) pcCheckBtn.addEventListener('click', () => runPcDiagnosis(true));
+  if (pcCheckBtn) pcCheckBtn.addEventListener('click', () => { switchTab('optimizer'); runPcDiagnosis(true); });
   const autoOptBtn = $('btnAutoOptimizePc');
   if (autoOptBtn) autoOptBtn.addEventListener('click', applyAutoOptimize);
   const weakApplyBtn = $('btnApplyWeakMode');
   if (weakApplyBtn) weakApplyBtn.addEventListener('click', applyAutoOptimize);
   const weakDismissBtn = $('btnDismissWeakBanner');
   if (weakDismissBtn) weakDismissBtn.addEventListener('click', () => $('weakPcBanner').classList.add('hidden'));
+
+  const optRunBtn = $('btnOptRunCheck');
+  if (optRunBtn) optRunBtn.addEventListener('click', () => runPcDiagnosis(true));
+  const optAutoBtn = $('btnOptAutoApply');
+  if (optAutoBtn) optAutoBtn.addEventListener('click', applyAutoOptimize);
+  const optCleanBtn = $('btnOptCleanCache');
+  if (optCleanBtn) optCleanBtn.addEventListener('click', runCleanCache);
+
+  document.querySelectorAll('[data-opt-level]').forEach(btn => {
+    btn.addEventListener('click', () => applyOptimizeLevel(btn.dataset.optLevel));
+  });
+
+  const prioChk = $('chkHighPriority');
+  if (prioChk) {
+    prioChk.addEventListener('change', async (e) => {
+      state.settings.highPriority = e.target.checked;
+      await persistSettings();
+      showToast(state.settings.highPriority ? '🚀 Приоритет AboveNormal включён' : 'Обычный приоритет CPU');
+    });
+  }
 
   const potChk = $('chkPotatoMode');
   if (potChk) {
@@ -941,7 +1076,7 @@ async function bootstrap() {
   state.supportedVersions = data.supportedVersions || [];
   state.curatedMods = data.curatedMods || [];
   state.uuid = data.uuid;
-  state.appVersion = data.appVersion || '2.3.0';
+  state.appVersion = data.appVersion || '2.7.0';
   state.isLaunching = data.isLaunching;
   state.gameRunning = data.gameRunning;
 

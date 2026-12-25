@@ -66,6 +66,30 @@ const CURATED_MODS = [
     description: 'Не тратит FPS на скрытых за стенами игроков.'
   },
   {
+    slug: 'badoptimizations',
+    name: 'BadOptimizations',
+    badge: '0 ФРИЗОВ',
+    required: false,
+    engine: 'all',
+    description: 'Убирает микрофризы, лишний свет/телеметрию и ускоряет рендер на всех ПК.'
+  },
+  {
+    slug: 'krypton',
+    name: 'Krypton',
+    badge: 'СЕТЬ & PVP',
+    required: false,
+    engine: 'all',
+    description: 'Оптимизирует сетевой стек Netty — меньше лагов и плавнее PvP-удары.'
+  },
+  {
+    slug: 'dynamic-fps',
+    name: 'Dynamic FPS',
+    badge: 'ЭКОНОМИЯ CPU',
+    required: false,
+    engine: 'all',
+    description: 'Снижает нагрузку на ПК до нуля, когда игра свёрнута.'
+  },
+  {
     slug: 'modmenu',
     name: 'Mod Menu',
     badge: 'МЕНЮ',
