@@ -17,7 +17,7 @@
       <div class="titlebar-left">
         <img src="../assets/icon.png" class="brand-icon-img" alt="NDZE" />
         <span class="brand-title">NDZE <span class="accent-text">LAUNCHER</span></span>
-        <span class="pill" id="appVersionPill">v2.5.0</span>
+        <span class="pill" id="appVersionPill">v2.6.0</span>
         <span class="pill pill-java" id="engineStatusPill">Vulkan API ✔</span>
         <span class="pill pill-java" id="javaStatusPill">Java: ...</span>
       </div>
@@ -134,6 +134,18 @@
               <button class="btn-play compact" id="btnInstallUpdate">⬇ Обновить</button>
             </div>
 
+            <!-- Weak PC Auto-Detection Banner -->
+            <div class="weak-pc-banner surface hidden" id="weakPcBanner">
+              <div class="update-info">
+                <span class="tag-warn">СЛАБЫЙ ПК</span>
+                <span id="weakPcBannerText">Обнаружен слабый ПК — включите «Режим Слабого ПК» для стабильного FPS!</span>
+              </div>
+              <div class="inline-row">
+                <button class="btn-play compact" id="btnApplyWeakMode">⚡ Оптимизировать</button>
+                <button class="mini-pill-btn" id="btnDismissWeakBanner">✕</button>
+              </div>
+            </div>
+
             <!-- Anime Art Hero Banner + Quick Wallpapers & Social Links -->
             <div class="hero-banner surface" id="heroBanner">
             <div class="hero-banner-overlay">
@@ -239,12 +251,13 @@
                 </div>
               </div>
 
-              <!-- Live PC Resource Monitor -->
+              <!-- Live PC Resource Monitor & Weak PC Diagnostics -->
               <div class="card surface pc-card">
                 <div class="control-head" style="margin-bottom:0;">
-                  <h3>Монитор ПК</h3>
-                  <span class="pc-badge" id="pcHealthBadge">Готов к PvP</span>
+                  <h3>Диагностика и ПК</h3>
+                  <span class="pc-badge" id="pcHealthBadge">Проверка...</span>
                 </div>
+                <div class="pc-hw-line" id="pcHwSummary">GPU / CPU анализ...</div>
                 <div class="meter-row">
                   <div class="meter-head"><span>Процессор (CPU)</span><strong id="pcCpuText">0%</strong></div>
                   <div class="meter-track"><div class="meter-fill" id="pcCpuBar" style="width:0%"></div></div>
@@ -252,6 +265,10 @@
                 <div class="meter-row">
                   <div class="meter-head"><span>ОЗУ (RAM)</span><strong id="pcRamText">—</strong></div>
                   <div class="meter-track"><div class="meter-fill ram" id="pcRamBar" style="width:0%"></div></div>
+                </div>
+                <div class="pc-actions-row">
+                  <button class="mini-pill-btn" id="btnRunPcCheck">🔍 Проверить ПК</button>
+                  <button class="mini-pill-btn accent-btn" id="btnAutoOptimizePc">⚡ Авто-оптимизация</button>
                 </div>
               </div>
 
@@ -520,6 +537,10 @@
             <div class="card surface">
               <h3>Запуск игры</h3>
               <div class="switch-row">
+                <div class="switch-title">⚡ Режим Слабого ПК (6 чанков, 0 теней, Low RAM)</div>
+                <label class="switch"><input type="checkbox" id="chkPotatoMode" /><span class="switch-slider"></span></label>
+              </div>
+              <div class="switch-row">
                 <div class="switch-title">Авто-вход на mc.ndze.com</div>
                 <label class="switch"><input type="checkbox" id="chkAutoConnect" /><span class="switch-slider"></span></label>
               </div>
@@ -532,6 +553,7 @@
                 <label class="switch"><input type="checkbox" id="chkFullscreen" /><span class="switch-slider"></span></label>
               </div>
               <select id="selResolution" class="input-field" style="margin-top: 6px;">
+                <option value="1024x600">1024 × 600 (Слабый ПК)</option>
                 <option value="1280x720">1280 × 720 (HD)</option>
                 <option value="1600x900">1600 × 900 (HD+)</option>
                 <option value="1920x1080">1920 × 1080 (Full HD)</option>

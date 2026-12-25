@@ -219,7 +219,7 @@ function ensureMinimalVisualsPack(gameDir, settings) {
 
   if (!enabled) {
     try { if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath); } catch {}
-    syncOptionsResourcePack(gameDir, false, visuals);
+    syncOptionsResourcePack(gameDir, false, visuals, Boolean(settings.potatoMode));
     return { enabled: false, path: zipPath };
   }
 
@@ -277,11 +277,11 @@ function ensureMinimalVisualsPack(gameDir, settings) {
   }
 
   fs.writeFileSync(zipPath, createZipBuffer(entries));
-  syncOptionsResourcePack(gameDir, true, visuals);
+  syncOptionsResourcePack(gameDir, true, visuals, Boolean(settings.potatoMode));
   return { enabled: true, path: zipPath, entriesCount: entries.length };
 }
 
-function syncOptionsResourcePack(gameDir, enablePack, visuals = {}) {
+function syncOptionsResourcePack(gameDir, enablePack, visuals = {}, potatoMode = false) {
   const optPath = path.join(gameDir, 'options.txt');
   const packEntry = `"file/${PACK_NAME}"`;
   let lines = [];
@@ -291,9 +291,9 @@ function syncOptionsResourcePack(gameDir, enablePack, visuals = {}) {
   } else {
     lines = [
       'lang:ru_ru',
-      'renderDistance:10',
-      'simulationDistance:6',
-      'maxFps:260',
+      `renderDistance:${potatoMode ? 6 : 10}`,
+      `simulationDistance:${potatoMode ? 5 : 6}`,
+      `maxFps:${potatoMode ? 120 : 260}`,
       'enableVsync:false',
       'entityShadows:false',
       'bobView:false',
@@ -307,8 +307,19 @@ function syncOptionsResourcePack(gameDir, enablePack, visuals = {}) {
     if (idx > 0) map.set(line.slice(0, idx), line.slice(idx + 1));
   }
 
-  // Clean PvP visual tweaks
-  if (visuals.cleanCamera !== false) {
+  // Ultra Low-End PC ("Potato Mode") Minecraft options tuning
+  if (potatoMode) {
+    map.set('renderDistance', '6');
+    map.set('simulationDistance', '5');
+    map.set('entityDistanceScaling', '0.5');
+    map.set('particles', '2'); // Minimal
+    map.set('biomeBlendRadius', '0');
+    map.set('entityShadows', 'false');
+    map.set('ao', 'false');
+    map.set('mipmapLevels', '0');
+    map.set('enableVsync', 'false');
+    map.set('bobView', 'false');
+  } else if (visuals.cleanCamera !== false) {
     map.set('bobView', 'false');
     map.set('entityShadows', 'false');
     map.set('damageTiltStrength', '0.25');
@@ -332,16 +343,16 @@ function syncOptionsResourcePack(gameDir, enablePack, visuals = {}) {
   fs.writeFileSync(optPath, out, 'utf8');
 }
 
-function seedVulkanConfig(gameDir) {
+function seedVulkanConfig(gameDir, potatoMode = false) {
   const cfgDir = path.join(gameDir, 'config');
   fs.mkdirSync(cfgDir, { recursive: true });
   const vkPath = path.join(cfgDir, 'vulkanmod_settings.json');
-  if (fs.existsSync(vkPath)) return;
+  if (fs.existsSync(vkPath) && !potatoMode) return;
   const vkDefaults = {
     frameQueueSize: 2,
     device: -1,
-    ambientOcclusion: 1,
-    biomeBlendRadius: 2,
+    ambientOcclusion: potatoMode ? 0 : 1,
+    biomeBlendRadius: potatoMode ? 0 : 2,
     advCulling: 2,
     indirectDraw: true,
     uniqueOpaqueLayer: true,

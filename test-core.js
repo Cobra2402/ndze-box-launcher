@@ -12,13 +12,34 @@ const auth = require('./core/auth');
 const { ensureNdzeServerPinned, readServersList } = require('./core/serversDat');
 const { ensureMinimalVisualsPack } = require('./core/visuals');
 const { isVulkanSupportedForVersion } = require('./core/modrinth');
+const { diagnosePc } = require('./core/pcOptimizer');
 
 async function runTests() {
-  console.log('=== NDZE Launcher v2.5.0 Full Self-Test ===');
+  console.log('=== NDZE Launcher v2.6.0 Full Self-Test ===');
 
-  assert.strictEqual(compareSemver('2.5.0', '2.4.0'), 1);
-  assert.strictEqual(compareSemver('2.5.0', '2.5.0'), 0);
+  assert.strictEqual(compareSemver('2.6.0', '2.5.0'), 1);
+  assert.strictEqual(compareSemver('2.6.0', '2.6.0'), 0);
   console.log('[PASS] Updater semver OK');
+
+  // Verify PC Hardware Analyzer & Weak PC Optimizer
+  const diag = await diagnosePc();
+  assert(typeof diag.score === 'number' && diag.score >= 0 && diag.score <= 100, 'Bad PC score');
+  assert(['weak', 'medium', 'high'].includes(diag.tier), 'Bad PC tier');
+  assert(diag.recommendedProfile && diag.recommendedProfile.ramMb >= 1536, 'Bad recommended RAM');
+  console.log(`[PASS] PC Diagnosis OK: ${diag.tierLabel} (${diag.score}/100) | GPU: ${diag.hardware.gpuName} | VulkanSafe=${diag.hardware.vulkanSafe} | SafeRAM=${diag.recommendedProfile.ramMb}MB`);
+
+  // Verify Potato Mode writes 6 chunks & 0 shadows into options.txt
+  const potTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ndze-pot-'));
+  try {
+    ensureMinimalVisualsPack(potTmp, { ...DEFAULT_SETTINGS, potatoMode: true });
+    const potOpt = fs.readFileSync(path.join(potTmp, 'options.txt'), 'utf8');
+    assert(potOpt.includes('renderDistance:6'), 'Potato mode must set renderDistance:6');
+    assert(potOpt.includes('particles:2'), 'Potato mode must set minimal particles:2');
+    assert(potOpt.includes('ao:false'), 'Potato mode must disable AO');
+    console.log('[PASS] Potato Mode options.txt verified (6 chunks, min particles, 0 AO/shadows)');
+  } finally {
+    fs.rmSync(potTmp, { recursive: true, force: true });
+  }
 
   // Verify NDZE Minimalist Visuals generator (valid ZIP + options.txt integration)
   const visTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ndze-vis-'));

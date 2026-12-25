@@ -9,7 +9,8 @@ const state = {
   supportedVersions: [],
   curatedMods: [],
   uuid: '',
-  appVersion: '2.5.0',
+  appVersion: '2.6.0',
+  pcDiag: null,
   authMode: 'login',
   pendingUpdate: null,
   isLaunching: false,
@@ -75,6 +76,7 @@ function applyAllCustomizations() {
   root.setAttribute('data-density', s.uiDensity || 'normal');
   root.setAttribute('data-sidebar', s.sidebarPosition || 'left');
   root.setAttribute('data-playbtn', s.playBtnStyle || 'solid');
+  root.setAttribute('data-potato', s.potatoMode ? 'on' : 'off');
 
   // Wallpaper image & dim level
   const wpId = s.wallpaperId || 'cyber-anime';
@@ -260,8 +262,16 @@ function renderPcMetrics(m) {
   if (ramB) ramB.style.width = `${m.ramPercent}%`;
   if (badge) {
     const heavy = m.cpuPercent > 85 || m.ramPercent > 88;
-    badge.textContent = heavy ? 'Высокая нагрузка' : 'Отлично для PvP';
-    badge.classList.toggle('warn', heavy);
+    if (heavy) {
+      badge.textContent = 'Высокая нагрузка';
+      badge.classList.add('warn');
+    } else if (state.pcDiag) {
+      badge.textContent = `${state.pcDiag.tierLabel} • ${state.pcDiag.score}/100`;
+      badge.classList.toggle('warn', state.pcDiag.tier === 'weak');
+    } else {
+      badge.textContent = 'Отлично для PvP';
+      badge.classList.remove('warn');
+    }
   }
 }
 
@@ -285,6 +295,48 @@ function renderScreenshots() {
   }
 }
 
+async function runPcDiagnosis(verbose = false) {
+  const diag = await window.boxLauncher.diagnosePc();
+  state.pcDiag = diag;
+  const hwEl = $('pcHwSummary');
+  const badge = $('pcHealthBadge');
+  if (hwEl) {
+    hwEl.textContent = `${diag.tierLabel} (${diag.score}/100) • ${diag.hardware.gpuName}`;
+    hwEl.title = `${diag.hardware.cpuModel} (${diag.hardware.cpuCores} потоков) | ${diag.hardware.totalRamGb} ГБ ОЗУ | ${diag.hardware.gpuName}`;
+  }
+  if (badge) {
+    badge.textContent = `${diag.tierLabel} • ${diag.score}/100`;
+    badge.classList.toggle('warn', diag.tier === 'weak');
+  }
+
+  // Automatically suggest Weak PC Mode if system is low-spec and not yet optimized
+  const banner = $('weakPcBanner');
+  if (banner && diag.recommendPotato && !state.settings.potatoMode) {
+    $('weakPcBannerText').textContent = `${diag.tierLabel} (${diag.hardware.totalRamGb} ГБ RAM, ${diag.hardware.cpuCores} пот.) — ${diag.warnings[0] || diag.tierAdvice}`;
+    banner.classList.remove('hidden');
+  } else if (banner) {
+    banner.classList.add('hidden');
+  }
+
+  if (verbose) {
+    appendLog(`[PC Check] Оценка: ${diag.score}/100 (${diag.tierLabel}) | CPU: ${diag.hardware.cpuModel} (${diag.hardware.cpuCores} пот.) | RAM: ${diag.hardware.totalRamGb} ГБ (свободно ${diag.hardware.freeRamGb} ГБ) | GPU: ${diag.hardware.gpuName} | Vulkan: ${diag.hardware.vulkanSafe ? 'ДА' : 'НЕТ (OpenGL)'}`);
+    for (const w of diag.warnings) appendLog(`[WARN] ${w}`);
+    appendLog(`[PC Check] Совет: ${diag.tierAdvice}`);
+    showToast(`${diag.tierLabel} (${diag.score}/100) — детали в Консоли`);
+  }
+}
+
+async function applyAutoOptimize() {
+  const res = await window.boxLauncher.autoOptimizePc();
+  state.settings = res.settings;
+  state.pcDiag = res.diag;
+  $('weakPcBanner').classList.add('hidden');
+  renderAllFields();
+  await runPcDiagnosis(false);
+  const modeStr = res.settings.potatoMode ? 'Режим Слабого ПК (6 чанков, Low RAM)' : `Оптимум (${res.settings.ramMb} МБ RAM, ${res.settings.renderEngine.toUpperCase()})`;
+  appendLog(`[PC Optimizer] Применена авто-оптимизация: ${modeStr}`);
+  showToast(`⚡ Готово: ${modeStr}`);
+}
 async function loadNewsFeed() {
   const listEl = $('newsList');
   if (!listEl) return;
@@ -423,6 +475,8 @@ function renderAllFields() {
   $('gameDirNote').textContent = `Папка (${s.selectedVersion}): ${state.sys.gameDir}`;
 
   $('chkAutoConnect').checked = Boolean(s.autoConnect);
+  const potChk = $('chkPotatoMode');
+  if (potChk) potChk.checked = Boolean(s.potatoMode);
   $('chkCloseOnLaunch').checked = Boolean(s.closeOnLaunch);
   $('chkFullscreen').checked = Boolean(s.fullscreen);
   $('selResolution').value = `${s.resolutionWidth}x${s.resolutionHeight}`;
@@ -631,6 +685,31 @@ function bindEvents() {
 
   const openShotsBtn = $('btnOpenShotsDir');
   if (openShotsBtn) openShotsBtn.addEventListener('click', () => window.boxLauncher.openFolder('screenshots'));
+
+  const pcCheckBtn = $('btnRunPcCheck');
+  if (pcCheckBtn) pcCheckBtn.addEventListener('click', () => runPcDiagnosis(true));
+  const autoOptBtn = $('btnAutoOptimizePc');
+  if (autoOptBtn) autoOptBtn.addEventListener('click', applyAutoOptimize);
+  const weakApplyBtn = $('btnApplyWeakMode');
+  if (weakApplyBtn) weakApplyBtn.addEventListener('click', applyAutoOptimize);
+  const weakDismissBtn = $('btnDismissWeakBanner');
+  if (weakDismissBtn) weakDismissBtn.addEventListener('click', () => $('weakPcBanner').classList.add('hidden'));
+
+  const potChk = $('chkPotatoMode');
+  if (potChk) {
+    potChk.addEventListener('change', async (e) => {
+      state.settings.potatoMode = e.target.checked;
+      if (state.settings.potatoMode) {
+        state.settings.bgStyle = 'clean';
+        state.settings.neonGlow = false;
+        state.settings.jvmPreset = 'low-ram';
+        state.settings.closeOnLaunch = true;
+      }
+      await persistSettings();
+      renderAllFields();
+      showToast(state.settings.potatoMode ? '⚡ Режим Слабого ПК ВКЛЮЧЁН' : 'Режим Слабого ПК выключен');
+    });
+  }
 
   document.querySelectorAll('[data-qpreset]').forEach(btn => {
     btn.addEventListener('click', async () => {
@@ -869,15 +948,16 @@ async function bootstrap() {
   $('appVersionPill').textContent = `v${state.appVersion}`;
   applyAllCustomizations();
   renderPcMetrics(data.pcMetrics);
+  runPcDiagnosis(false);
   loadNewsFeed();
 
-  // Lightweight 2.5s live PC monitor refresh (pauses when hidden)
+  // Lightweight live PC monitor (slows down in Potato Mode to save CPU)
   setInterval(async () => {
     if (!document.hidden && state.user) {
       const m = await window.boxLauncher.getPcMetrics();
       renderPcMetrics(m);
     }
-  }, 2500);
+  }, state.settings.potatoMode ? 6000 : 3000);
 
   if (state.user && state.user.username) {
     showMainView();

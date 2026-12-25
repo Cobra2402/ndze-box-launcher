@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('boxLauncher', {
   openFile: (filePath) => ipcRenderer.invoke('file:open', filePath),
   openExternal: (url) => ipcRenderer.invoke('url:openExternal', url),
   getPcMetrics: () => ipcRenderer.invoke('pc:metrics'),
+  diagnosePc: () => ipcRenderer.invoke('pc:diagnose'),
+  autoOptimizePc: () => ipcRenderer.invoke('pc:autoOptimize'),
   getStats: () => ipcRenderer.invoke('stats:get'),
   getScreenshots: () => ipcRenderer.invoke('screenshots:list'),
   fetchNews: () => ipcRenderer.invoke('news:fetch'),

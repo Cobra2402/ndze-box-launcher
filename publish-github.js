@@ -29,6 +29,7 @@ const INCLUDE_FILES = [
   'core/mojang.js',
   'core/modrinth.js',
   'core/gameRunner.js',
+  'core/pcOptimizer.js',
   'core/serversDat.js',
   'core/stats.js',
   'core/updater.js',

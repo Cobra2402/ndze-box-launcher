@@ -49,8 +49,10 @@ function buildJvmPresetArgs(preset, ramMb) {
       '-Xms512M',
       `-Xmx${ramMb}M`,
       '-XX:+UseG1GC',
-      '-XX:MaxGCPauseMillis=45',
-      '-XX:+DisableExplicitGC'
+      '-XX:MaxGCPauseMillis=40',
+      '-XX:+DisableExplicitGC',
+      '-XX:+UseStringDeduplication',
+      '-XX:G1HeapRegionSize=4M'
     ];
   }
   return [
@@ -80,7 +82,7 @@ function buildLaunchArgs(settings, installInfo, gameDir) {
     '-Dfile.encoding=UTF-8',
     `-Djava.library.path=${installInfo.nativesDir}`,
     '-Dminecraft.launcher.brand=NDZELauncher',
-    '-Dminecraft.launcher.version=2.5.0',
+    '-Dminecraft.launcher.version=2.6.0',
     '-cp',
     installInfo.classpath.join(path.delimiter),
     installInfo.mainClass
@@ -147,7 +149,10 @@ async function prepareAndLaunch({ appDataRoot, sharedDir, runtimesDir, settings,
     onLog
   );
   if (modRes.effectiveEngine === 'vulkan') {
-    seedVulkanConfig(gameDir);
+    seedVulkanConfig(gameDir, Boolean(settings.potatoMode));
+  }
+  if (settings.potatoMode && onLog) {
+    onLog('[Launcher] ⚡ Активен Режим Слабого ПК: 6 чанков, минимум частиц, без теней/AO, Low-RAM GC!');
   }
 
   if (onProgress) {

@@ -423,6 +423,24 @@ html[data-sidebar="right"] .content { order: 1; }
 .update-info { display: flex; align-items: center; gap: 9px; font-size: 12.5px; font-weight: 600; }
 .tag-accent { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 5px; background: var(--accent); color: #0b0e14; }
 
+.weak-pc-banner {
+  padding: 9px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.14);
+}
+.tag-warn { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 5px; background: #f59e0b; color: #0b0e14; }
+.pc-hw-line { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-actions-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 2px; }
+.mini-pill-btn.accent-btn { border-color: var(--accent); color: var(--accent); }
+.mini-pill-btn.accent-btn:hover { background: var(--accent); color: #0b0e14; }
+
+/* Potato Mode strips transitions for zero CPU usage on very weak PCs */
+html[data-potato="on"] * { transition: none !important; animation: none !important; }
+
 .hero-card { padding: 18px 20px; }
 .hero-banner {
   background-size: cover;

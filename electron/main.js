@@ -10,6 +10,7 @@ const updater = require('../core/updater');
 const auth = require('../core/auth');
 const stats = require('../core/stats');
 const { ensureNdzeServerPinned } = require('../core/serversDat');
+const { diagnosePc } = require('../core/pcOptimizer');
 
 let mainWindow = null;
 let gameProcess = null;
@@ -288,6 +289,36 @@ ipcMain.handle('url:openExternal', async (_event, url) => {
 });
 
 ipcMain.handle('pc:metrics', () => stats.getPcMetrics());
+ipcMain.handle('pc:diagnose', () => diagnosePc());
+ipcMain.handle('pc:autoOptimize', async () => {
+  const diag = await diagnosePc();
+  const cur = config.loadSettings();
+  const rec = diag.recommendedProfile;
+  const next = {
+    ...cur,
+    potatoMode: rec.potatoMode,
+    ramMb: rec.ramMb,
+    jvmPreset: rec.jvmPreset,
+    renderEngine: rec.renderEngine,
+    closeOnLaunch: rec.closeOnLaunch,
+    resolutionWidth: rec.resolutionWidth,
+    resolutionHeight: rec.resolutionHeight,
+    fullscreen: false,
+    bgStyle: rec.bgStyle || cur.bgStyle,
+    neonGlow: rec.neonGlow !== undefined ? rec.neonGlow : cur.neonGlow,
+    enabledMods: {
+      ...cur.enabledMods,
+      'fabric-api': true,
+      'vulkanmod': rec.renderEngine === 'vulkan',
+      'sodium': true,
+      'lithium': true,
+      'ferrite-core': true,
+      'entityculling': true
+    }
+  };
+  config.saveSettings(next);
+  return { settings: next, diag };
+});
 ipcMain.handle('stats:get', () => stats.getStatsSummary());
 ipcMain.handle('screenshots:list', () => stats.getRecentScreenshots(4));
 ipcMain.handle('news:fetch', () => updater.fetchNews());

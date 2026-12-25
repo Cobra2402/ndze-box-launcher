@@ -43,6 +43,7 @@ const DEFAULT_SETTINGS = {
   fullscreen: false,
   jvmPreset: 'pvp-g1gc',
   renderEngine: 'vulkan', // vulkan (VulkanMod) | opengl (Sodium)
+  potatoMode: false, // Ultra-low-spec PC mode (6 chunks, min particles, 0 shadows, 0 animations)
   enabledMods: {
     'fabric-api': true,
     'vulkanmod': true,
@@ -114,6 +115,7 @@ function loadSettings() {
         wallpaperDim: Math.max(25, Math.min(92, Number(parsed.wallpaperDim) || 68)),
         serverHost: (!parsed.serverHost || parsed.serverHost === 'localhost') ? 'mc.ndze.com' : parsed.serverHost,
         renderEngine: parsed.renderEngine === 'opengl' ? 'opengl' : 'vulkan',
+        potatoMode: Boolean(parsed.potatoMode),
         enabledMods: {
           ...DEFAULT_SETTINGS.enabledMods,
           ...(parsed.enabledMods || {})
