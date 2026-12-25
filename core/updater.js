@@ -9,6 +9,9 @@ const GITHUB_REPO = 'ndze-box-launcher';
 const LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
 const LATEST_RELEASE_WEB = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
 const NEWS_RAW_URL = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/main/news.json`;
+const DISCORD_INVITE_CODE = 'K8Dr95WcHp';
+const DISCORD_NEWS_URL = `https://discord.gg/${DISCORD_INVITE_CODE}`;
+const DISCORD_INVITE_API = `https://discord.com/api/v10/invites/${DISCORD_INVITE_CODE}?with_counts=true`;
 const ALLOWED_RELEASE_PREFIX = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/`;
 const TRUSTED_DOWNLOAD_HOSTS = new Set([
   'github.com',
@@ -134,25 +137,64 @@ async function checkForUpdates(currentVersion) {
 
 const FALLBACK_NEWS = [
   {
-    tag: 'НОВОЕ • v2.7.1',
+    tag: 'НОВОЕ • v2.8.0',
     date: 'Сегодня',
-    title: 'Усиленная безопасность + HD-аватарка и Мастер оптимизации',
-    body: 'Закрыты уязвимости IPC/сессий, обновлены HD-аватар и логотип, добавлены BadOptimizations, Krypton и Dynamic FPS.'
+    channel: '📢│новости',
+    title: '24 темы оформления + отдельная вкладка «Новости» с Discord!',
+    body: 'Добавлено 12 новых цветовых тем (всего 24) и отдельный раздел «Новости» с живым онлайном нашего Discord-сервера и прямой ссылкой на канал #новости.'
+  },
+  {
+    tag: 'БЕЗОПАСНОСТЬ • v2.7.1',
+    date: 'Недавно',
+    channel: '📢│новости',
+    title: 'Усиленная защита + HD-логотип 512×512 и 3D-аватарки',
+    body: 'Включён Electron Sandbox, подпись сессий HMAC-SHA256, защита авто-обновления и загрузка своей HD-аватарки.'
   },
   {
     tag: 'СЕРВЕР • mc.ndze.com',
     date: 'Сезон 1',
+    channel: '📢│новости',
     title: 'Поддержка 1.21.4, 1.21.11 и 26.3 на Vulkan API',
-    body: 'Подключайся на mc.ndze.com в 1 клик с авто-установкой VulkanMod, Lithium, FerriteCore и защитой аккаунта.'
+    body: 'Подключайся на mc.ndze.com в 1 клик с авто-установкой VulkanMod, BadOptimizations, Krypton и Dynamic FPS.'
   }
 ];
 
 async function fetchNews() {
   try {
     const data = await fetchJson(NEWS_RAW_URL);
-    if (Array.isArray(data) && data.length > 0) return data.slice(0, 4);
+    if (Array.isArray(data) && data.length > 0) return data.slice(0, 10);
   } catch {}
   return FALLBACK_NEWS;
+}
+
+async function fetchDiscordInfo() {
+  try {
+    const d = await fetchJson(DISCORD_INVITE_API);
+    const guild = d && d.guild ? d.guild : {};
+    const channel = d && d.channel ? d.channel : {};
+    const iconUrl = (guild.id && guild.icon)
+      ? `https://cdn.discordapp.com/icons/${encodeURIComponent(guild.id)}/${encodeURIComponent(guild.icon)}.png?size=128`
+      : '';
+    return {
+      ok: true,
+      inviteUrl: DISCORD_NEWS_URL,
+      guildName: guild.name || 'NDZE Discord',
+      channelName: channel.name || '📢│новости',
+      onlineCount: Number(d.approximate_presence_count) || 0,
+      memberCount: Number(d.approximate_member_count) || 0,
+      iconUrl
+    };
+  } catch {
+    return {
+      ok: false,
+      inviteUrl: DISCORD_NEWS_URL,
+      guildName: 'NDZE Discord',
+      channelName: '📢│новости',
+      onlineCount: 0,
+      memberCount: 0,
+      iconUrl: ''
+    };
+  }
 }
 
 function verifyPeHeader(filePath) {
@@ -238,6 +280,8 @@ module.exports = {
   sanitizeInstallerName,
   checkForUpdates,
   fetchNews,
+  fetchDiscordInfo,
+  DISCORD_NEWS_URL,
   downloadInstaller,
   launchInstallerAndExit
 };

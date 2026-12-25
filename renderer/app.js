@@ -10,8 +10,9 @@ const state = {
   supportedVersions: [],
   curatedMods: [],
   uuid: '',
-  appVersion: '2.7.1',
+  appVersion: '2.8.0',
   pcDiag: null,
+  discordInfo: null,
   authMode: 'login',
   pendingUpdate: null,
   isLaunching: false,
@@ -469,21 +470,81 @@ async function runCleanCache() {
   showToast(res.removedFiles > 0 ? `🧹 Удалено ${res.removedFiles} файлов (${res.freedMb} МБ)` : '🧹 Кэш и логи уже чистые!');
   await runPcDiagnosis(false);
 }
-async function loadNewsFeed() {
-  const listEl = $('newsList');
-  if (!listEl) return;
-  const items = await window.boxLauncher.fetchNews();
-  listEl.innerHTML = '';
-  for (const n of (items || []).slice(0, 3)) {
-    const div = document.createElement('div');
-    div.className = 'news-item';
-    div.innerHTML = `
-      <div class="news-meta"><span class="news-tag">${escapeHtml(n.tag || 'НОВОСТЬ')}</span><span class="news-date">${escapeHtml(n.date || '')}</span></div>
-      <div class="news-title">${escapeHtml(n.title || '')}</div>
-      <div class="news-body">${escapeHtml(n.body || '')}</div>
-    `;
-    listEl.appendChild(div);
+const DISCORD_NEWS_URL = 'https://discord.gg/K8Dr95WcHp';
+
+async function loadDiscordInfo() {
+  const info = await window.boxLauncher.fetchDiscordInfo();
+  state.discordInfo = info;
+  const gEl = $('dsGuildName');
+  const chEl = $('dsChannelBadge');
+  const onEl = $('dsOnlineCount');
+  const memEl = $('dsMemberCount');
+  const icoEl = $('dsServerIcon');
+  if (gEl) gEl.textContent = info.guildName || 'ndze.box';
+  if (chEl) chEl.textContent = `# ${info.channelName || '📢│новости'}`;
+  if (onEl) onEl.textContent = info.ok ? String(info.onlineCount) : '—';
+  if (memEl) memEl.textContent = info.ok ? String(info.memberCount) : '—';
+  if (icoEl && info.iconUrl) {
+    icoEl.onerror = () => { icoEl.src = '../assets/icon.png'; };
+    icoEl.src = info.iconUrl;
   }
+}
+
+async function loadNewsFeed(manual = false) {
+  const [items] = await Promise.all([
+    window.boxLauncher.fetchNews(),
+    loadDiscordInfo()
+  ]);
+
+  // Compact news preview on Home dashboard
+  const listEl = $('newsList');
+  if (listEl) {
+    listEl.innerHTML = '';
+    for (const n of (items || []).slice(0, 3)) {
+      const div = document.createElement('div');
+      div.className = 'news-item';
+      div.innerHTML = `
+        <div class="news-meta"><span class="news-tag">${escapeHtml(n.tag || 'НОВОСТЬ')}</span><span class="news-date">${escapeHtml(n.date || '')}</span></div>
+        <div class="news-title">${escapeHtml(n.title || '')}</div>
+        <div class="news-body">${escapeHtml(n.body || '')}</div>
+      `;
+      listEl.appendChild(div);
+    }
+  }
+
+  // Full Discord-styled feed inside #tab-news
+  const dsFeed = $('discordNewsFeed');
+  if (dsFeed) {
+    dsFeed.innerHTML = '';
+    const chanName = (state.discordInfo && state.discordInfo.channelName) || '📢│новости';
+    const avaSrc = (state.discordInfo && state.discordInfo.iconUrl) || '../assets/icon.png';
+    for (const n of (items || [])) {
+      const post = document.createElement('div');
+      post.className = 'card surface ds-post';
+      post.innerHTML = `
+        <img class="ds-post-ava" src="${escapeHtml(avaSrc)}" alt="NDZE" />
+        <div class="ds-post-body">
+          <div class="ds-post-head">
+            <span class="ds-author">NDZE Official</span>
+            <span class="ds-tag-pill">${escapeHtml(n.tag || 'DISCORD')}</span>
+            <span class="muted-small"># ${escapeHtml(n.channel || chanName)} • ${escapeHtml(n.date || '')}</span>
+          </div>
+          <div class="ds-post-title">${escapeHtml(n.title || '')}</div>
+          <div class="ds-post-text">${escapeHtml(n.body || '')}</div>
+          <div class="ds-post-foot">
+            <span class="muted-small">mc.ndze.com • Discord Новости</span>
+            <button class="ds-post-link" type="button">Обсудить в Discord →</button>
+          </div>
+        </div>
+      `;
+      const img = post.querySelector('.ds-post-ava');
+      if (img) img.onerror = () => { img.src = '../assets/icon.png'; };
+      const btn = post.querySelector('.ds-post-link');
+      if (btn) btn.addEventListener('click', () => window.boxLauncher.openExternal(DISCORD_NEWS_URL));
+      dsFeed.appendChild(post);
+    }
+  }
+  if (manual) showToast('Новости и статус Discord обновлены!');
 }
 
 function getSelectedVersionObj() {
@@ -841,6 +902,22 @@ function bindEvents() {
   const homeCustomBtn = $('btnHomeOpenCustom');
   if (homeCustomBtn) homeCustomBtn.addEventListener('click', () => switchTab('customize'));
 
+  const openAllNewsBtn = $('btnOpenAllNews');
+  if (openAllNewsBtn) openAllNewsBtn.addEventListener('click', () => switchTab('news'));
+  const refreshNewsBtn = $('btnRefreshNews');
+  if (refreshNewsBtn) refreshNewsBtn.addEventListener('click', () => loadNewsFeed(true));
+  const openDsHead = $('btnOpenDiscordHeader');
+  if (openDsHead) openDsHead.addEventListener('click', () => window.boxLauncher.openExternal(DISCORD_NEWS_URL));
+  const joinDsNews = $('btnJoinDiscordNews');
+  if (joinDsNews) joinDsNews.addEventListener('click', () => window.boxLauncher.openExternal(DISCORD_NEWS_URL));
+  const copyDsLink = $('btnCopyDiscordLink');
+  if (copyDsLink) {
+    copyDsLink.addEventListener('click', () => {
+      navigator.clipboard.writeText(DISCORD_NEWS_URL);
+      showToast('Ссылка Discord скопирована!');
+    });
+  }
+
   const openShotsBtn = $('btnOpenShotsDir');
   if (openShotsBtn) openShotsBtn.addEventListener('click', () => window.boxLauncher.openFolder('screenshots'));
 
@@ -1120,7 +1197,7 @@ async function bootstrap() {
   state.supportedVersions = data.supportedVersions || [];
   state.curatedMods = data.curatedMods || [];
   state.uuid = data.uuid;
-  state.appVersion = data.appVersion || '2.7.1';
+  state.appVersion = data.appVersion || '2.8.0';
   state.isLaunching = data.isLaunching;
   state.gameRunning = data.gameRunning;
 

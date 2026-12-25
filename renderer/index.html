@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data: https://mc-heads.net; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data: https://mc-heads.net https://cdn.discordapp.com; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none';" />
   <title>NDZE Launcher</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -18,7 +18,7 @@
       <div class="titlebar-left">
         <img src="../assets/icon.png" class="brand-icon-img" alt="NDZE" />
         <span class="brand-title">NDZE <span class="accent-text">LAUNCHER</span></span>
-        <span class="pill" id="appVersionPill">v2.7.1</span>
+        <span class="pill" id="appVersionPill">v2.8.0</span>
         <span class="pill pill-java" id="engineStatusPill">Vulkan API ✔</span>
         <span class="pill pill-java" id="javaStatusPill">Java: ...</span>
       </div>
@@ -103,6 +103,10 @@
             <span class="nav-icon">◈</span><span>Оптимизация</span>
             <span class="nav-badge" id="optScoreBadge">ПК</span>
           </button>
+          <button class="nav-item" data-tab="news">
+            <span class="nav-icon">📰</span><span>Новости</span>
+            <span class="nav-badge ds-badge">DS</span>
+          </button>
           <button class="nav-item" data-tab="mods">
             <span class="nav-icon">⚡</span><span>FPS Моды</span>
             <span class="nav-badge" id="modsCountBadge">11</span>
@@ -176,6 +180,7 @@
                   <button class="mini-pill-btn" data-home-wp="sakura-gamer">Сакура</button>
                 </div>
                 <div class="social-bar">
+                  <button class="mini-pill-btn ds-mini-btn" data-open-url="https://discord.gg/K8Dr95WcHp">Discord</button>
                   <button class="mini-pill-btn" data-open-url="https://github.com/Cobra2402/ndze-box-launcher">GitHub</button>
                   <button class="mini-pill-btn" data-open-url="https://github.com/Cobra2402/ndze-box-launcher/releases">Релизы</button>
                   <button class="mini-pill-btn" id="btnHomeOpenCustom">🎨 Стиль</button>
@@ -216,7 +221,7 @@
               <div class="card surface news-card">
                 <div class="control-head" style="margin-bottom:2px;">
                   <h3>Новости и обновления</h3>
-                  <span class="muted-small">mc.ndze.com</span>
+                  <button class="mini-pill-btn" id="btnOpenAllNews">Discord Новости →</button>
                 </div>
                 <div class="news-list" id="newsList">
                   <div class="muted-small">Загрузка новостей...</div>
@@ -389,6 +394,47 @@
           </div>
         </section>
 
+        <!-- TAB: DISCORD NEWS -->
+        <section class="tab-panel" id="tab-news">
+          <div class="panel-header">
+            <div>
+              <h2>Новости из Discord</h2>
+              <p class="panel-sub">Официальный канал обновлений, ивентов и вайпов NDZE — discord.gg/K8Dr95WcHp</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn-secondary" id="btnRefreshNews">↻ Обновить</button>
+              <button class="btn-discord" id="btnOpenDiscordHeader">Открыть в Discord</button>
+            </div>
+          </div>
+
+          <!-- Live Discord Server Invite Card -->
+          <div class="card surface ds-server-card">
+            <div class="ds-server-left">
+              <img src="../assets/icon.png" id="dsServerIcon" class="ds-server-icon" alt="Discord" />
+              <div class="ds-server-meta">
+                <div class="ds-server-title-row">
+                  <span class="ds-guild-name" id="dsGuildName">ndze.box</span>
+                  <span class="ds-chan-pill" id="dsChannelBadge"># 📢│новости</span>
+                </div>
+                <div class="ds-status-row">
+                  <span class="ds-stat-item"><span class="ds-dot online"></span><strong id="dsOnlineCount">—</strong> онлайн</span>
+                  <span class="ds-stat-item"><span class="ds-dot members"></span><strong id="dsMemberCount">—</strong> участников</span>
+                  <span class="ds-stat-item muted-small">discord.gg/K8Dr95WcHp</span>
+                </div>
+              </div>
+            </div>
+            <div class="inline-row">
+              <button class="btn-secondary" id="btnCopyDiscordLink">Копировать</button>
+              <button class="btn-discord" id="btnJoinDiscordNews">Перейти в #новости →</button>
+            </div>
+          </div>
+
+          <!-- Discord-Styled News Posts -->
+          <div class="ds-feed" id="discordNewsFeed">
+            <div class="card surface muted-small">Загрузка ленты новостей...</div>
+          </div>
+        </section>
+
         <!-- TAB 3: FPS MODS & VULKAN ENGINE -->
         <section class="tab-panel" id="tab-mods">
           <div class="panel-header">
@@ -485,9 +531,12 @@
               <input type="range" id="dimSlider" min="25" max="92" step="1" value="68" class="slider" />
             </div>
 
-            <!-- 12 Accent Themes -->
+            <!-- 24 Accent Themes -->
             <div class="card surface span-2">
-              <h3>Цветовая палитра (12 тем)</h3>
+              <div class="control-head" style="margin-bottom:0;">
+                <h3>Цветовая палитра (24 темы)</h3>
+                <span class="muted-small">Меняет стиль лаунчера и цвет PvP-хотбара в Minecraft</span>
+              </div>
               <div class="theme-row" id="themeRow">
                 <button class="theme-chip active" data-theme-pick="cyber-gold"><span class="swatch swatch-gold"></span>Золото</button>
                 <button class="theme-chip" data-theme-pick="neon-cyan"><span class="swatch swatch-cyan"></span>Циан</button>
@@ -501,6 +550,18 @@
                 <button class="theme-chip" data-theme-pick="stealth-mono"><span class="swatch swatch-mono"></span>Моно</button>
                 <button class="theme-chip" data-theme-pick="tokyo-neon"><span class="swatch swatch-tokyo"></span>Токио</button>
                 <button class="theme-chip" data-theme-pick="cyber-lime"><span class="swatch swatch-lime"></span>Лайм</button>
+                <button class="theme-chip" data-theme-pick="discord-blurple"><span class="swatch swatch-blurple"></span>Дискорд</button>
+                <button class="theme-chip" data-theme-pick="royal-violet"><span class="swatch swatch-royal"></span>Фиолет</button>
+                <button class="theme-chip" data-theme-pick="sunset-coral"><span class="swatch swatch-coral"></span>Закат</button>
+                <button class="theme-chip" data-theme-pick="ocean-deep"><span class="swatch swatch-ocean"></span>Океан</button>
+                <button class="theme-chip" data-theme-pick="gold-obsidian"><span class="swatch swatch-obsidian"></span>Обсидиан</button>
+                <button class="theme-chip" data-theme-pick="mint-frost"><span class="swatch swatch-mint"></span>Мята</button>
+                <button class="theme-chip" data-theme-pick="blood-moon"><span class="swatch swatch-blood"></span>Кровь</button>
+                <button class="theme-chip" data-theme-pick="cyber-amber"><span class="swatch swatch-amber"></span>Янтарь</button>
+                <button class="theme-chip" data-theme-pick="plasma-blue"><span class="swatch swatch-plasma"></span>Плазма</button>
+                <button class="theme-chip" data-theme-pick="venom-green"><span class="swatch swatch-venom"></span>Веном</button>
+                <button class="theme-chip" data-theme-pick="rose-gold"><span class="swatch swatch-rosegold"></span>Роза</button>
+                <button class="theme-chip" data-theme-pick="midnight-indigo"><span class="swatch swatch-indigo"></span>Полночь</button>
               </div>
             </div>
 
@@ -654,7 +715,7 @@
 
             <div class="card surface">
               <h3>Обновление лаунчера</h3>
-              <div class="muted-small" id="updateSettingsStatus">Текущая: v2.7.1 • Проверка GitHub...</div>
+              <div class="muted-small" id="updateSettingsStatus">Текущая: v2.8.0 • Проверка GitHub...</div>
               <div class="inline-row">
                 <button class="btn-secondary" id="btnSettingsCheckUpdate">↻ Проверить</button>
                 <button class="btn-play compact hidden" id="btnSettingsInstallUpdate">⬇ Обновить</button>

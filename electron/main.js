@@ -337,7 +337,7 @@ ipcMain.handle('file:open', async (_event, filePath) => {
   return false;
 });
 
-const ALLOWED_EXTERNAL_HOSTS = new Set(['github.com', 'mc.ndze.com', 'ndze.com']);
+const ALLOWED_EXTERNAL_HOSTS = new Set(['github.com', 'mc.ndze.com', 'ndze.com', 'discord.gg', 'discord.com']);
 ipcMain.handle('url:openExternal', async (_event, rawUrl) => {
   try {
     const u = new URL(String(rawUrl || ''));
@@ -466,6 +466,7 @@ ipcMain.handle('pc:applyLevel', async (_event, level) => {
 ipcMain.handle('stats:get', () => stats.getStatsSummary());
 ipcMain.handle('screenshots:list', () => stats.getRecentScreenshots(4));
 ipcMain.handle('news:fetch', () => updater.fetchNews());
+ipcMain.handle('discord:info', () => updater.fetchDiscordInfo());
 
 ipcMain.handle('update:check', async () => {
   return updater.checkForUpdates(app.getVersion());

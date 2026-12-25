@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('boxLauncher', {
   getStats: () => ipcRenderer.invoke('stats:get'),
   getScreenshots: () => ipcRenderer.invoke('screenshots:list'),
   fetchNews: () => ipcRenderer.invoke('news:fetch'),
+  fetchDiscordInfo: () => ipcRenderer.invoke('discord:info'),
   launchGame: (settings) => ipcRenderer.invoke('game:launch', settings),
   killGame: () => ipcRenderer.invoke('game:kill'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),

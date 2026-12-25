@@ -7,7 +7,7 @@ const { resolveMetadata } = require('./core/mojang');
 const { CURATED_MODS, resolveLatestModVersion } = require('./core/modrinth');
 const { offlineUuid, buildLaunchArgs } = require('./core/gameRunner');
 const { DEFAULT_SETTINGS, SUPPORTED_VERSIONS } = require('./core/config');
-const { compareSemver, isTrustedDownloadUrl, sanitizeInstallerName } = require('./core/updater');
+const { compareSemver, isTrustedDownloadUrl, sanitizeInstallerName, fetchDiscordInfo } = require('./core/updater');
 const auth = require('./core/auth');
 const { ensureNdzeServerPinned, readServersList } = require('./core/serversDat');
 const { ensureMinimalVisualsPack } = require('./core/visuals');
@@ -15,12 +15,16 @@ const { isVulkanSupportedForVersion } = require('./core/modrinth');
 const { diagnosePc, cleanTempAndLogs } = require('./core/pcOptimizer');
 
 async function runTests() {
-  console.log('=== NDZE Launcher v2.7.1 Full Security & Core Self-Test ===');
+  console.log('=== NDZE Launcher v2.8.0 Full Security, Discord & Core Self-Test ===');
 
-  assert.strictEqual(compareSemver('2.7.1', '2.7.0'), 1);
-  assert.strictEqual(compareSemver('2.7.1', '2.7.1'), 0);
+  assert.strictEqual(compareSemver('2.8.0', '2.7.1'), 1);
+  assert.strictEqual(compareSemver('2.8.0', '2.8.0'), 0);
+  // Live Discord invite metadata check
+  const ds = await fetchDiscordInfo();
+  assert(ds.inviteUrl === 'https://discord.gg/K8Dr95WcHp', 'Discord invite URL mismatch');
+  console.log(`[PASS] Discord News Info OK: ${ds.guildName} (#${ds.channelName}) | Online=${ds.onlineCount}/${ds.memberCount}`);
   // Security: Updater URL allowlist & path traversal defense
-  assert.strictEqual(isTrustedDownloadUrl('https://github.com/Cobra2402/ndze-box-launcher/releases/download/v2.7.1/NDZE-Launcher-Setup-2.7.1.exe', true), true);
+  assert.strictEqual(isTrustedDownloadUrl('https://github.com/Cobra2402/ndze-box-launcher/releases/download/v2.8.0/NDZE-Launcher-Setup-2.8.0.exe', true), true);
   assert.strictEqual(isTrustedDownloadUrl('https://evil.com/virus.exe', true), false);
   assert.strictEqual(isTrustedDownloadUrl('http://github.com/Cobra2402/ndze-box-launcher/releases/download/v2.7.1/a.exe', true), false);
   assert.strictEqual(sanitizeInstallerName('../../evil.exe'), 'NDZE-Launcher-Update.exe');

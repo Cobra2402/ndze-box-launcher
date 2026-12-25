@@ -134,7 +134,19 @@ const THEME_RGB = {
   'netherite-dark': [212, 163, 115],
   'stealth-mono': [241, 245, 249],
   'tokyo-neon': [255, 42, 133],
-  'cyber-lime': [163, 230, 53]
+  'cyber-lime': [163, 230, 53],
+  'discord-blurple': [88, 101, 242],
+  'royal-violet': [139, 92, 246],
+  'sunset-coral': [251, 113, 133],
+  'ocean-deep': [14, 165, 233],
+  'gold-obsidian': [234, 179, 8],
+  'mint-frost': [52, 211, 153],
+  'blood-moon': [220, 38, 38],
+  'cyber-amber': [245, 158, 11],
+  'plasma-blue': [59, 130, 246],
+  'venom-green': [34, 197, 94],
+  'rose-gold': [244, 63, 94],
+  'midnight-indigo': [99, 102, 241]
 };
 
 function makeCrosshairPng(style) {
