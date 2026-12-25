@@ -18,9 +18,12 @@
       <div class="titlebar-left">
         <img src="../assets/icon.png" class="brand-icon-img" alt="NDZE" />
         <span class="brand-title">NDZE <span class="accent-text">LAUNCHER</span></span>
-        <span class="pill" id="appVersionPill">v2.8.0</span>
-        <span class="pill pill-java" id="engineStatusPill">Vulkan API ✔</span>
-        <span class="pill pill-java" id="javaStatusPill">Java: ...</span>
+        <span class="pill" id="appVersionPill">v2.9.0</span>
+        <span class="status-capsule">
+          <span id="engineStatusPill">Vulkan</span>
+          <span class="cap-sep">•</span>
+          <span id="javaStatusPill">Java 21</span>
+        </span>
       </div>
       <div class="titlebar-controls">
         <button class="win-btn" id="btnCheckUpdate" title="Проверить обновления">↻</button>
@@ -132,9 +135,9 @@
       </aside>
 
       <main class="content">
-        <!-- TAB 1: RICH DASHBOARD HOME -->
+        <!-- TAB 1: ULTRA-CLEAN MINIMALIST HOME -->
         <section class="tab-panel active home-panel" id="tab-home">
-          <div class="home-scroll">
+          <div class="home-scroll clean-home">
             <div class="update-banner surface hidden" id="updateBanner">
               <div class="update-info">
                 <span class="tag-accent">ОБНОВЛЕНИЕ</span>
@@ -143,11 +146,10 @@
               <button class="btn-play compact" id="btnInstallUpdate">⬇ Обновить</button>
             </div>
 
-            <!-- Weak PC Auto-Detection Banner -->
             <div class="weak-pc-banner surface hidden" id="weakPcBanner">
               <div class="update-info">
                 <span class="tag-warn">СЛАБЫЙ ПК</span>
-                <span id="weakPcBannerText">Обнаружен слабый ПК — включите «Режим Слабого ПК» для стабильного FPS!</span>
+                <span id="weakPcBannerText">Рекомендуем включить «Режим Слабого ПК» для стабильного FPS.</span>
               </div>
               <div class="inline-row">
                 <button class="btn-play compact" id="btnApplyWeakMode">⚡ Оптимизировать</button>
@@ -155,145 +157,101 @@
               </div>
             </div>
 
-            <!-- Anime Art Hero Banner + Quick Wallpapers & Social Links -->
+            <!-- Clean Minimalist Hero Banner -->
             <div class="hero-banner surface" id="heroBanner">
-            <div class="hero-banner-overlay">
-              <div class="hero-top-row">
+              <div class="hero-banner-overlay clean-hero">
                 <div class="hero-title-wrap">
                   <img src="../assets/icon.png" class="hero-logo-img" alt="NDZE" />
-                  <h1 class="hero-title">NDZE <span class="accent-text">PVP</span></h1>
-                  <span class="hero-role-pill" id="homeRolePill">Владелец</span>
+                  <div class="hero-text-col">
+                    <div class="hero-name-row">
+                      <h1 class="hero-title">NDZE</h1>
+                      <span class="hero-role-pill" id="homeRolePill">Владелец</span>
+                    </div>
+                    <p class="hero-desc">
+                      С возвращением, <strong id="homeUserBadge" class="accent-text">—</strong> • Минималистичный Vulkan PvP-клиент
+                    </p>
+                  </div>
                 </div>
                 <div class="hero-actions-right">
-                  <button class="tag-ip" id="btnCopyIp" title="Нажмите, чтобы скопировать IP">🌐 mc.ndze.com</button>
-                </div>
-              </div>
-              <p class="hero-desc">
-                Добро пожаловать, <strong id="homeUserBadge" class="accent-text">—</strong>!
-                Выбери версию или быстрый пресет — и залетай в PvP на <strong>mc.ndze.com</strong>.
-              </p>
-              <div class="hero-bottom-bar">
-                <div class="quick-wp-bar">
-                  <span class="muted-small">Обои:</span>
-                  <button class="mini-pill-btn" data-home-wp="cyber-anime">Кибер</button>
-                  <button class="mini-pill-btn" data-home-wp="samurai-neon">Самурай</button>
-                  <button class="mini-pill-btn" data-home-wp="sakura-gamer">Сакура</button>
-                </div>
-                <div class="social-bar">
                   <button class="mini-pill-btn ds-mini-btn" data-open-url="https://discord.gg/K8Dr95WcHp">Discord</button>
-                  <button class="mini-pill-btn" data-open-url="https://github.com/Cobra2402/ndze-box-launcher">GitHub</button>
-                  <button class="mini-pill-btn" data-open-url="https://github.com/Cobra2402/ndze-box-launcher/releases">Релизы</button>
-                  <button class="mini-pill-btn" id="btnHomeOpenCustom">🎨 Стиль</button>
+                  <button class="tag-ip" id="btnCopyIp" title="Нажмите, чтобы скопировать IP">mc.ndze.com</button>
                 </div>
               </div>
             </div>
-          </div>
 
-          <!-- 2-Column Rich Dashboard Grid -->
-          <div class="dash-grid">
-            <!-- Left Column: Versions + Presets + Live News -->
-            <div class="dash-col">
-              <div class="card surface">
-                <div class="control-head" style="margin-bottom:4px;">
-                  <label class="field-label">Версия Minecraft (Fabric)</label>
-                  <span class="muted-small" id="versionJavaHint">Java 21 • FPS-пак готов</span>
-                </div>
-                <div class="version-grid" id="versionGrid"></div>
+            <!-- Primary Focus Card: Versions + 1-Click Presets -->
+            <div class="card surface focus-launch-card">
+              <div class="control-head" style="margin-bottom:0;">
+                <label class="field-label">Версия Minecraft (Fabric)</label>
+                <span class="muted-small" id="versionJavaHint">Java 21 • Vulkan готов</span>
+              </div>
+              <div class="version-grid" id="versionGrid"></div>
 
-                <label class="field-label" style="margin-top:4px;">Быстрый пресет запуска (1 клик)</label>
+              <div class="divider"></div>
+
+              <div class="preset-strip">
                 <div class="quick-preset-grid" id="quickPresetGrid">
                   <button class="qpreset-btn" data-qpreset="ultra-fps">
                     <span class="qp-title">⚡ Vulkan Ультра</span>
-                    <span class="qp-sub">Vulkan API • 0 лагов</span>
+                    <span class="qp-sub">Макс FPS • 0 лагов</span>
                   </button>
                   <button class="qpreset-btn" data-qpreset="pvp-arena">
                     <span class="qp-title">⚔ PvP Минимал</span>
-                    <span class="qp-sub">1.21.4 • Визуалы ON</span>
+                    <span class="qp-sub">1.21.4 • Визуалы</span>
                   </button>
                   <button class="qpreset-btn" data-qpreset="max-visual">
                     <span class="qp-title">✦ Макс Стиль</span>
                     <span class="qp-sub">1080p • Аниме-фон</span>
                   </button>
                 </div>
-              </div>
-
-              <!-- Live GitHub News Feed -->
-              <div class="card surface news-card">
-                <div class="control-head" style="margin-bottom:2px;">
-                  <h3>Новости и обновления</h3>
-                  <button class="mini-pill-btn" id="btnOpenAllNews">Discord Новости →</button>
-                </div>
-                <div class="news-list" id="newsList">
-                  <div class="muted-small">Загрузка новостей...</div>
+                <div class="clean-meta-row">
+                  <span class="meta-dot-item">ОЗУ: <strong id="heroRamStat">2560M</strong></span>
+                  <span class="meta-sep">•</span>
+                  <span class="meta-dot-item">Моды: <strong id="heroModsStat">10</strong></span>
+                  <span class="meta-sep">•</span>
+                  <span class="meta-dot-item">Авто-вход: <strong id="heroAutoStat">ВКЛ</strong></span>
                 </div>
               </div>
             </div>
 
-            <!-- Right Column: Player Stats + Live PC Monitor + Screenshots -->
-            <div class="dash-col">
-              <!-- Player Stats + Mini Skin -->
-              <div class="card surface stats-card">
-                <div class="stats-top">
-                  <img id="homeSkinImg" class="home-skin-mini" alt="Skin" />
-                  <div class="stats-grid-mini">
-                    <div class="stat-tile">
-                      <span class="stat-k">В игре</span>
-                      <span class="stat-v" id="statPlaytime">0ч 0м</span>
-                    </div>
-                    <div class="stat-tile">
-                      <span class="stat-k">Запусков</span>
-                      <span class="stat-v" id="statLaunches">0</span>
-                    </div>
-                    <div class="stat-tile">
-                      <span class="stat-k">Любимая</span>
-                      <span class="stat-v" id="statFavVer">1.21.4</span>
-                    </div>
-                    <div class="stat-tile">
-                      <span class="stat-k">Память</span>
-                      <span class="stat-v" id="heroRamStat">3072M</span>
-                    </div>
-                  </div>
+            <!-- Compact 3-Card Glance Row (No clutter, 1-click jump to details) -->
+            <div class="glance-grid">
+              <div class="card surface glance-card" id="homeCardStats">
+                <div class="glance-head">
+                  <span class="glance-label">Активность</span>
+                  <span class="glance-link">Профиль →</span>
                 </div>
-                <div class="quick-pills" style="margin-top:2px;">
-                  <span class="mini-chip">Моды: <strong id="heroModsStat">8</strong></span>
-                  <span class="mini-chip">Авто-вход: <strong id="heroAutoStat">ВКЛ</strong></span>
-                  <span class="mini-chip">Ник: <strong style="color:var(--success)">✔ Защищён</strong></span>
-                </div>
+                <div class="glance-big" id="statPlaytime">0ч 0м</div>
+                <div class="glance-sub">Запусков: <strong id="statLaunches">0</strong> • Любимая: <strong id="statFavVer">1.21.4</strong></div>
               </div>
 
-              <!-- Live PC Resource Monitor & Weak PC Diagnostics -->
-              <div class="card surface pc-card">
-                <div class="control-head" style="margin-bottom:0;">
-                  <h3>Диагностика и ПК</h3>
+              <div class="card surface glance-card" id="homeCardPc">
+                <div class="glance-head">
+                  <span class="glance-label">ПК и FPS</span>
                   <span class="pc-badge" id="pcHealthBadge">Проверка...</span>
                 </div>
-                <div class="pc-hw-line" id="pcHwSummary">GPU / CPU анализ...</div>
-                <div class="meter-row">
-                  <div class="meter-head"><span>Процессор (CPU)</span><strong id="pcCpuText">0%</strong></div>
-                  <div class="meter-track"><div class="meter-fill" id="pcCpuBar" style="width:0%"></div></div>
+                <div class="glance-meters">
+                  <div class="g-meter">
+                    <div class="g-meter-row"><span>CPU</span><strong id="pcCpuText">0%</strong></div>
+                    <div class="meter-track"><div class="meter-fill" id="pcCpuBar" style="width:0%"></div></div>
+                  </div>
+                  <div class="g-meter">
+                    <div class="g-meter-row"><span>RAM</span><strong id="pcRamText">—</strong></div>
+                    <div class="meter-track"><div class="meter-fill ram" id="pcRamBar" style="width:0%"></div></div>
+                  </div>
                 </div>
-                <div class="meter-row">
-                  <div class="meter-head"><span>ОЗУ (RAM)</span><strong id="pcRamText">—</strong></div>
-                  <div class="meter-track"><div class="meter-fill ram" id="pcRamBar" style="width:0%"></div></div>
-                </div>
-                <div class="pc-actions-row">
-                  <button class="mini-pill-btn" id="btnRunPcCheck">🔍 Проверить ПК</button>
-                  <button class="mini-pill-btn accent-btn" id="btnAutoOptimizePc">⚡ Авто-оптимизация</button>
-                </div>
+                <div class="pc-hw-line" id="pcHwSummary">Нажмите для диагностики ПК →</div>
               </div>
 
-              <!-- Recent Screenshots -->
-              <div class="card surface shots-card">
-                <div class="control-head" style="margin-bottom:0;">
-                  <h3>Скриншоты</h3>
-                  <button class="mini-pill-btn" id="btnOpenShotsDir">📁 Папка</button>
+              <div class="card surface glance-card" id="homeCardNews">
+                <div class="glance-head">
+                  <span class="glance-label">Новости Discord</span>
+                  <span class="glance-link" id="btnOpenAllNews">Все →</span>
                 </div>
-                <div class="shots-grid" id="shotsGrid">
-                  <div class="shots-empty">Нажми F2 в игре — скриншоты появятся здесь</div>
-                </div>
+                <div class="glance-news-title" id="homeLatestNewsTitle">Загрузка...</div>
+                <div class="glance-news-body" id="homeLatestNewsBody">discord.gg/K8Dr95WcHp</div>
               </div>
             </div>
-          </div>
           </div><!-- /.home-scroll -->
 
           <!-- Bottom Launch Bar (always pinned cleanly, never overlaps content) -->
@@ -655,6 +613,16 @@
               </div>
             </div>
           </div>
+
+          <div class="card surface">
+            <div class="control-head" style="margin-bottom:0;">
+              <h3>Скриншоты из игры</h3>
+              <button class="mini-pill-btn" id="btnOpenShotsDir">📁 Открыть папку</button>
+            </div>
+            <div class="shots-grid profile-shots-grid" id="shotsGrid">
+              <div class="shots-empty">Нажми F2 в игре — скриншоты появятся здесь</div>
+            </div>
+          </div>
         </section>
 
         <!-- TAB 5: SETTINGS & UPDATES -->
@@ -715,7 +683,7 @@
 
             <div class="card surface">
               <h3>Обновление лаунчера</h3>
-              <div class="muted-small" id="updateSettingsStatus">Текущая: v2.8.0 • Проверка GitHub...</div>
+              <div class="muted-small" id="updateSettingsStatus">Текущая: v2.9.0 • Проверка GitHub...</div>
               <div class="inline-row">
                 <button class="btn-secondary" id="btnSettingsCheckUpdate">↻ Проверить</button>
                 <button class="btn-play compact hidden" id="btnSettingsInstallUpdate">⬇ Обновить</button>

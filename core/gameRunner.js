@@ -82,7 +82,7 @@ function buildLaunchArgs(settings, installInfo, gameDir) {
     '-Dfile.encoding=UTF-8',
     `-Djava.library.path=${installInfo.nativesDir}`,
     '-Dminecraft.launcher.brand=NDZELauncher',
-    '-Dminecraft.launcher.version=2.8.0',
+    '-Dminecraft.launcher.version=2.9.0',
     '-cp',
     installInfo.classpath.join(path.delimiter),
     installInfo.mainClass

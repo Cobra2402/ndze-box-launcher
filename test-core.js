@@ -15,16 +15,16 @@ const { isVulkanSupportedForVersion } = require('./core/modrinth');
 const { diagnosePc, cleanTempAndLogs } = require('./core/pcOptimizer');
 
 async function runTests() {
-  console.log('=== NDZE Launcher v2.8.0 Full Security, Discord & Core Self-Test ===');
+  console.log('=== NDZE Launcher v2.9.0 Full Security, Discord & Core Self-Test ===');
 
-  assert.strictEqual(compareSemver('2.8.0', '2.7.1'), 1);
-  assert.strictEqual(compareSemver('2.8.0', '2.8.0'), 0);
+  assert.strictEqual(compareSemver('2.9.0', '2.8.0'), 1);
+  assert.strictEqual(compareSemver('2.9.0', '2.9.0'), 0);
   // Live Discord invite metadata check
   const ds = await fetchDiscordInfo();
   assert(ds.inviteUrl === 'https://discord.gg/K8Dr95WcHp', 'Discord invite URL mismatch');
   console.log(`[PASS] Discord News Info OK: ${ds.guildName} (#${ds.channelName}) | Online=${ds.onlineCount}/${ds.memberCount}`);
   // Security: Updater URL allowlist & path traversal defense
-  assert.strictEqual(isTrustedDownloadUrl('https://github.com/Cobra2402/ndze-box-launcher/releases/download/v2.8.0/NDZE-Launcher-Setup-2.8.0.exe', true), true);
+  assert.strictEqual(isTrustedDownloadUrl('https://github.com/Cobra2402/ndze-box-launcher/releases/download/v2.9.0/NDZE-Launcher-Setup-2.9.0.exe', true), true);
   assert.strictEqual(isTrustedDownloadUrl('https://evil.com/virus.exe', true), false);
   assert.strictEqual(isTrustedDownloadUrl('http://github.com/Cobra2402/ndze-box-launcher/releases/download/v2.7.1/a.exe', true), false);
   assert.strictEqual(sanitizeInstallerName('../../evil.exe'), 'NDZE-Launcher-Update.exe');

@@ -10,7 +10,7 @@ const state = {
   supportedVersions: [],
   curatedMods: [],
   uuid: '',
-  appVersion: '2.8.0',
+  appVersion: '2.9.0',
   pcDiag: null,
   discordInfo: null,
   authMode: 'login',
@@ -136,14 +136,11 @@ function applyAllCustomizations() {
     const wantVk = (s.renderEngine || 'vulkan') === 'vulkan';
     const vkOk = verObj ? verObj.vulkan !== false : true;
     if (wantVk && vkOk) {
-      engPill.textContent = 'Vulkan API ✔';
-      engPill.classList.remove('warn');
+      engPill.textContent = 'Vulkan';
     } else if (wantVk && !vkOk) {
-      engPill.textContent = 'Sodium (26.3)';
-      engPill.classList.remove('warn');
+      engPill.textContent = 'Sodium';
     } else {
-      engPill.textContent = 'OpenGL (Sodium)';
-      engPill.classList.remove('warn');
+      engPill.textContent = 'OpenGL';
     }
   }
 }
@@ -249,7 +246,7 @@ function updateAvatars(username) {
   $('profileSkinCaption').textContent = safe;
   $('profileUsernameDisplay').textContent = safe;
   if (state.user && state.user.role) {
-    $('miniRole').textContent = `${state.user.role} • mc.ndze.com`;
+    $('miniRole').textContent = state.user.role;
     $('profileRoleBadge').textContent = state.user.role;
     const hrp = $('homeRolePill');
     if (hrp) hrp.textContent = state.user.role;
@@ -275,7 +272,7 @@ function renderPcMetrics(m) {
   const cpuT = $('pcCpuText'), cpuB = $('pcCpuBar'), ramT = $('pcRamText'), ramB = $('pcRamBar'), badge = $('pcHealthBadge');
   if (cpuT) cpuT.textContent = `${m.cpuPercent}%`;
   if (cpuB) cpuB.style.width = `${m.cpuPercent}%`;
-  if (ramT) ramT.textContent = `${m.ramUsedGb} / ${m.ramTotalGb} ГБ (${m.ramPercent}%)`;
+  if (ramT) ramT.textContent = `${m.ramPercent}%`;
   if (ramB) ramB.style.width = `${m.ramPercent}%`;
   if (badge) {
     const heavy = m.cpuPercent > 85 || m.ramPercent > 88;
@@ -283,7 +280,7 @@ function renderPcMetrics(m) {
       badge.textContent = 'Высокая нагрузка';
       badge.classList.add('warn');
     } else if (state.pcDiag) {
-      badge.textContent = `${state.pcDiag.tierLabel} • ${state.pcDiag.score}/100`;
+      badge.textContent = `${state.pcDiag.score}/100 • ${state.pcDiag.tier === 'weak' ? 'Слабый' : (state.pcDiag.tier === 'medium' ? 'Норма' : 'Мощный')}`;
       badge.classList.toggle('warn', state.pcDiag.tier === 'weak');
     } else {
       badge.textContent = 'Отлично для PvP';
@@ -418,7 +415,7 @@ async function runPcDiagnosis(verbose = false) {
     hwEl.title = `${diag.hardware.cpuModel} (${diag.hardware.cpuCores} потоков) | ${diag.hardware.totalRamGb} ГБ ОЗУ | ${diag.hardware.gpuName}`;
   }
   if (badge) {
-    badge.textContent = `${diag.tierLabel} • ${diag.score}/100`;
+    badge.textContent = `${diag.score}/100 • ${diag.tier === 'weak' ? 'Слабый' : (diag.tier === 'medium' ? 'Норма' : 'Мощный')}`;
     badge.classList.toggle('warn', diag.tier === 'weak');
   }
   renderOptimizerTab(diag);
@@ -496,7 +493,14 @@ async function loadNewsFeed(manual = false) {
     loadDiscordInfo()
   ]);
 
-  // Compact news preview on Home dashboard
+  // Latest news glance card on clean Home
+  const latest = (items && items[0]) || null;
+  const latestTitle = $('homeLatestNewsTitle');
+  const latestBody = $('homeLatestNewsBody');
+  if (latestTitle) latestTitle.textContent = latest ? (latest.title || 'Новости Discord') : 'Нет новостей';
+  if (latestBody) latestBody.textContent = latest ? (latest.body || '') : 'discord.gg/K8Dr95WcHp';
+
+  // Compact news preview on Home dashboard (if present)
   const listEl = $('newsList');
   if (listEl) {
     listEl.innerHTML = '';
@@ -904,6 +908,12 @@ function bindEvents() {
 
   const openAllNewsBtn = $('btnOpenAllNews');
   if (openAllNewsBtn) openAllNewsBtn.addEventListener('click', () => switchTab('news'));
+  const homeCardStats = $('homeCardStats');
+  if (homeCardStats) homeCardStats.addEventListener('click', () => switchTab('profile'));
+  const homeCardPc = $('homeCardPc');
+  if (homeCardPc) homeCardPc.addEventListener('click', () => { switchTab('optimizer'); runPcDiagnosis(false); });
+  const homeCardNews = $('homeCardNews');
+  if (homeCardNews) homeCardNews.addEventListener('click', () => switchTab('news'));
   const refreshNewsBtn = $('btnRefreshNews');
   if (refreshNewsBtn) refreshNewsBtn.addEventListener('click', () => loadNewsFeed(true));
   const openDsHead = $('btnOpenDiscordHeader');
@@ -1197,7 +1207,7 @@ async function bootstrap() {
   state.supportedVersions = data.supportedVersions || [];
   state.curatedMods = data.curatedMods || [];
   state.uuid = data.uuid;
-  state.appVersion = data.appVersion || '2.8.0';
+  state.appVersion = data.appVersion || '2.9.0';
   state.isLaunching = data.isLaunching;
   state.gameRunning = data.gameRunning;
 
