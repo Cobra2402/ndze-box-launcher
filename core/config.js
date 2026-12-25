@@ -12,9 +12,9 @@ const RUNTIMES_DIR = path.join(APP_DATA_ROOT, 'runtimes');
 const SETTINGS_PATH = path.join(APP_DATA_ROOT, 'settings.json');
 
 const SUPPORTED_VERSIONS = [
-  { id: '1.21.4', label: '1.21.4', tag: 'Рекомендуемая', javaMajor: 21 },
-  { id: '1.21.11', label: '1.21.11', tag: 'Новая 1.21', javaMajor: 21 },
-  { id: '26.3', label: '26.3', tag: 'Java 25 (авто)', javaMajor: 25 }
+  { id: '1.21.4', label: '1.21.4', tag: 'Vulkan • Рекомендуемая', javaMajor: 21, vulkan: true },
+  { id: '1.21.11', label: '1.21.11', tag: 'Vulkan • Новая 1.21', javaMajor: 21, vulkan: true },
+  { id: '26.3', label: '26.3', tag: 'Sodium • Java 25', javaMajor: 25, vulkan: false }
 ];
 
 const SUPPORTED_IDS = new Set(SUPPORTED_VERSIONS.map(v => v.id));
@@ -42,8 +42,10 @@ const DEFAULT_SETTINGS = {
   resolutionHeight: 720,
   fullscreen: false,
   jvmPreset: 'pvp-g1gc',
+  renderEngine: 'vulkan', // vulkan (VulkanMod) | opengl (Sodium)
   enabledMods: {
     'fabric-api': true,
+    'vulkanmod': true,
     'sodium': true,
     'lithium': true,
     'ferrite-core': true,
@@ -51,6 +53,14 @@ const DEFAULT_SETTINGS = {
     'entityculling': true,
     'modmenu': true,
     'appleskin': true
+  },
+  visuals: {
+    enabled: true,
+    crosshair: 'cross', // cross | dot | plus | vanilla
+    minimalHotbar: true,
+    lowFire: true,
+    clearOverlay: true,
+    cleanCamera: true
   },
   // Rich Customization Options
   accentTheme: 'cyber-gold',
@@ -103,9 +113,14 @@ function loadSettings() {
         playBtnStyle: sanitizeEnum(parsed.playBtnStyle, VALID_PLAY_BTN, 'solid'),
         wallpaperDim: Math.max(25, Math.min(92, Number(parsed.wallpaperDim) || 68)),
         serverHost: (!parsed.serverHost || parsed.serverHost === 'localhost') ? 'mc.ndze.com' : parsed.serverHost,
+        renderEngine: parsed.renderEngine === 'opengl' ? 'opengl' : 'vulkan',
         enabledMods: {
           ...DEFAULT_SETTINGS.enabledMods,
           ...(parsed.enabledMods || {})
+        },
+        visuals: {
+          ...DEFAULT_SETTINGS.visuals,
+          ...(parsed.visuals || {})
         }
       };
     }

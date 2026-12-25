@@ -7,6 +7,7 @@ const { resolveMetadata, ensureMinecraftAndFabric } = require('./mojang');
 const { syncMods } = require('./modrinth');
 const { sanitizeVersion, ensureDirs } = require('./config');
 const { ensureNdzeServerPinned } = require('./serversDat');
+const { ensureMinimalVisualsPack, seedVulkanConfig } = require('./visuals');
 
 function offlineUuid(username) {
   const hash = crypto.createHash('md5').update(`OfflinePlayer:${username}`, 'utf8').digest();
@@ -78,8 +79,8 @@ function buildLaunchArgs(settings, installInfo, gameDir) {
     ...fabricJvm,
     '-Dfile.encoding=UTF-8',
     `-Djava.library.path=${installInfo.nativesDir}`,
-    '-Dminecraft.launcher.brand=NDZEBoxLauncher',
-    '-Dminecraft.launcher.version=2.4.0',
+    '-Dminecraft.launcher.brand=NDZELauncher',
+    '-Dminecraft.launcher.version=2.5.0',
     '-cp',
     installInfo.classpath.join(path.delimiter),
     installInfo.mainClass
@@ -94,7 +95,7 @@ function buildLaunchArgs(settings, installInfo, gameDir) {
     '--uuid', uuid,
     '--accessToken', '0',
     '--userType', 'legacy',
-    '--versionType', 'NDZE Box',
+    '--versionType', 'NDZE Vulkan',
     '--width', String(settings.resolutionWidth || 1280),
     '--height', String(settings.resolutionHeight || 720)
   ];
@@ -116,9 +117,16 @@ async function prepareAndLaunch({ appDataRoot, sharedDir, runtimesDir, settings,
   seedFastOptionsIfMissing(gameDir);
   try {
     const pin = ensureNdzeServerPinned(gameDir, settings.serverHost || 'mc.ndze.com', settings.serverPort || 25565);
-    if (onLog) onLog(`[Launcher] Сервер mc.ndze.com закреплён в списке «Сетевая игра» (иконка: ${pin.hasIcon ? 'да' : 'нет'})`);
+    if (onLog) onLog(`[Launcher] Сервер mc.ndze.com закреплён в «Сетевой игре» (иконка: ${pin.hasIcon ? 'да' : 'нет'})`);
   } catch (err) {
     if (onLog) onLog(`[WARN] Не удалось обновить servers.dat: ${err.message}`);
+  }
+
+  try {
+    const vis = ensureMinimalVisualsPack(gameDir, settings);
+    if (onLog) onLog(`[Launcher] Минималистичные визуалы NDZE: ${vis.enabled ? `активны (${vis.entriesCount} текстур)` : 'выкл'}`);
+  } catch (err) {
+    if (onLog) onLog(`[WARN] Ошибка генерации визуалов: ${err.message}`);
   }
 
   if (onProgress) onProgress({ stage: `Подготовка ${mcVersion}...`, percent: 2, detail: 'Проверка требований Java' });
@@ -129,7 +137,18 @@ async function prepareAndLaunch({ appDataRoot, sharedDir, runtimesDir, settings,
   if (onLog) onLog(`[Launcher] Версия: ${mcVersion} Fabric | Java ${javaInfo.version} (${javaInfo.path})`);
 
   const installInfo = await ensureMinecraftAndFabric(sharedDir, mcVersion, onProgress);
-  await syncMods(appDataRoot, gameDir, mcVersion, settings.enabledMods || {}, onProgress, onLog);
+  const modRes = await syncMods(
+    appDataRoot,
+    gameDir,
+    mcVersion,
+    settings.enabledMods || {},
+    settings.renderEngine || 'vulkan',
+    onProgress,
+    onLog
+  );
+  if (modRes.effectiveEngine === 'vulkan') {
+    seedVulkanConfig(gameDir);
+  }
 
   if (onProgress) {
     onProgress({ stage: `Запуск Minecraft ${mcVersion}...`, percent: 100, detail: 'Открытие окна игры' });

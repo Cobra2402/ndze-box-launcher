@@ -64,10 +64,10 @@ function checkViaWebRedirect() {
       if (!match) return reject(new Error('No release tag in redirect'));
       const ver = match[1];
       const tag = `v${ver}`;
-      const assetName = `NDZE-Box-Launcher-Setup-${ver}.exe`;
+      const assetName = `NDZE-Launcher-Setup-${ver}.exe`;
       resolve({
         latestVersion: ver,
-        releaseName: `NDZE Box Launcher ${tag}`,
+        releaseName: `NDZE Launcher ${tag}`,
         htmlUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/${tag}`,
         assetName,
         downloadUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/${tag}/${assetName}`

@@ -9,7 +9,7 @@ const state = {
   supportedVersions: [],
   curatedMods: [],
   uuid: '',
-  appVersion: '2.4.0',
+  appVersion: '2.5.0',
   authMode: 'login',
   pendingUpdate: null,
   isLaunching: false,
@@ -116,7 +116,36 @@ function applyAllCustomizations() {
   document.querySelectorAll('[data-density-pick]').forEach(b => b.classList.toggle('active', b.dataset.densityPick === s.uiDensity));
   document.querySelectorAll('[data-sidebar-pick]').forEach(b => b.classList.toggle('active', b.dataset.sidebarPick === s.sidebarPosition));
   document.querySelectorAll('[data-playbtn-pick]').forEach(b => b.classList.toggle('active', b.dataset.playbtnPick === s.playBtnStyle));
+  document.querySelectorAll('[data-engine-pick]').forEach(b => b.classList.toggle('active', b.dataset.enginePick === (s.renderEngine || 'vulkan')));
   $('chkNeonGlow').checked = Boolean(s.neonGlow);
+
+  // Sync NDZE Minimal Visuals controls
+  const v = s.visuals || {};
+  const setChk = (id, val) => { const el = $(id); if (el) el.checked = val !== false; };
+  setChk('chkVisEnabled', v.enabled);
+  setChk('chkVisHotbar', v.minimalHotbar);
+  setChk('chkVisLowFire', v.lowFire);
+  setChk('chkVisClear', v.clearOverlay);
+  setChk('chkVisCamera', v.cleanCamera);
+  document.querySelectorAll('[data-cross-pick]').forEach(b => b.classList.toggle('active', b.dataset.crossPick === (v.crosshair || 'cross')));
+
+  // Update Vulkan engine badge in titlebar
+  const verObj = getSelectedVersionObj();
+  const engPill = $('engineStatusPill');
+  if (engPill) {
+    const wantVk = (s.renderEngine || 'vulkan') === 'vulkan';
+    const vkOk = verObj ? verObj.vulkan !== false : true;
+    if (wantVk && vkOk) {
+      engPill.textContent = 'Vulkan API ✔';
+      engPill.classList.remove('warn');
+    } else if (wantVk && !vkOk) {
+      engPill.textContent = 'Sodium (26.3)';
+      engPill.classList.remove('warn');
+    } else {
+      engPill.textContent = 'OpenGL (Sodium)';
+      engPill.classList.remove('warn');
+    }
+  }
 }
 
 // ==================== AUTH SCREEN ====================
@@ -308,8 +337,10 @@ function renderVersions() {
       if (state.isLaunching || state.gameRunning) return;
       state.settings.selectedVersion = v.id;
       await persistSettings();
+      applyAllCustomizations();
       renderVersions();
       renderJavaStatus();
+      renderMods();
       updateLaunchIdleText();
       showToast(`Версия: ${v.id} Fabric`);
     });
@@ -335,19 +366,35 @@ function renderMods() {
   const grid = $('modsGrid');
   grid.innerHTML = '';
   let activeCount = 0;
+  const verObj = getSelectedVersionObj();
+  const wantVk = (state.settings.renderEngine || 'vulkan') === 'vulkan';
+  const useVk = wantVk && (verObj ? verObj.vulkan !== false : true);
 
   for (const mod of state.curatedMods) {
-    const enabled = mod.required || state.settings.enabledMods[mod.slug] !== false;
+    let enabled = mod.required || state.settings.enabledMods[mod.slug] !== false;
+    let locked = mod.required;
+    let extraNote = '';
+
+    if (mod.slug === 'vulkanmod') {
+      enabled = useVk;
+      locked = true;
+      extraNote = useVk ? '' : ' (недоступен для 26.3 или выбран OpenGL)';
+    } else if (mod.engine === 'opengl' && useVk) {
+      enabled = false;
+      locked = true;
+      extraNote = ' (авто-выкл в режиме Vulkan)';
+    }
+
     if (enabled) activeCount++;
     const card = document.createElement('div');
     card.className = 'mod-card surface';
     card.innerHTML = `
       <div>
         <div class="mod-head"><span class="mod-name">${mod.name}</span><span class="mod-badge">${mod.badge}</span></div>
-        <div class="mod-desc">${mod.description}</div>
+        <div class="mod-desc">${mod.description}${extraNote}</div>
       </div>
       <label class="switch">
-        <input type="checkbox" ${enabled ? 'checked' : ''} ${mod.required ? 'disabled' : ''} />
+        <input type="checkbox" ${enabled ? 'checked' : ''} ${locked ? 'disabled' : ''} />
         <span class="switch-slider"></span>
       </label>`;
     const input = card.querySelector('input');
@@ -589,19 +636,20 @@ function bindEvents() {
     btn.addEventListener('click', async () => {
       const p = btn.dataset.qpreset;
       if (p === 'ultra-fps') {
+        state.settings.renderEngine = 'vulkan';
         for (const m of state.curatedMods) state.settings.enabledMods[m.slug] = true;
         state.settings.jvmPreset = 'pvp-g1gc';
         state.settings.closeOnLaunch = true;
         state.settings.resolutionWidth = 1280;
         state.settings.resolutionHeight = 720;
         state.settings.fullscreen = false;
-        showToast('Пресет: ⚡ Ультра FPS активирован!');
+        showToast('Пресет: ⚡ Vulkan Ультра активирован!');
       } else if (p === 'pvp-arena') {
         state.settings.selectedVersion = '1.21.4';
+        state.settings.renderEngine = 'vulkan';
         state.settings.autoConnect = true;
-        state.settings.jvmPreset = 'pvp-g1gc';
-        for (const m of state.curatedMods) state.settings.enabledMods[m.slug] = true;
-        showToast('Пресет: ⚔ PvP Арена (1.21.4 → mc.ndze.com)');
+        state.settings.visuals = { enabled: true, crosshair: 'cross', minimalHotbar: true, lowFire: true, clearOverlay: true, cleanCamera: true };
+        showToast('Пресет: ⚔ PvP Минимал (1.21.4 Vulkan + Визуалы)');
       } else if (p === 'max-visual') {
         state.settings.bgStyle = 'wallpaper';
         if (state.settings.wallpaperId === 'none') state.settings.wallpaperId = 'cyber-anime';
@@ -615,11 +663,41 @@ function bindEvents() {
     });
   });
 
-  $('btnMaxFpsPreset').addEventListener('click', async () => {
-    for (const m of state.curatedMods) state.settings.enabledMods[m.slug] = true;
-    await persistSettings();
-    renderMods();
-    showToast('Все FPS-моды включены');
+  // Vulkan / OpenGL engine switch
+  document.querySelectorAll('[data-engine-pick]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      state.settings.renderEngine = btn.dataset.enginePick;
+      applyAllCustomizations();
+      renderMods();
+      await persistSettings();
+      showToast(`Рендерер: ${state.settings.renderEngine === 'vulkan' ? 'Vulkan API (VulkanMod)' : 'OpenGL (Sodium)'}`);
+    });
+  });
+
+  // Minimalist In-Game Visuals controls
+  const bindVisChk = (id, key) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener('change', async (e) => {
+      state.settings.visuals = state.settings.visuals || {};
+      state.settings.visuals[key] = e.target.checked;
+      await persistSettings();
+    });
+  };
+  bindVisChk('chkVisEnabled', 'enabled');
+  bindVisChk('chkVisHotbar', 'minimalHotbar');
+  bindVisChk('chkVisLowFire', 'lowFire');
+  bindVisChk('chkVisClear', 'clearOverlay');
+  bindVisChk('chkVisCamera', 'cleanCamera');
+
+  document.querySelectorAll('[data-cross-pick]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      state.settings.visuals = state.settings.visuals || {};
+      state.settings.visuals.crosshair = btn.dataset.crossPick;
+      applyAllCustomizations();
+      await persistSettings();
+      showToast(`Прицел: ${btn.textContent}`);
+    });
   });
 
   // Customization Studio Controls
@@ -807,7 +885,7 @@ async function bootstrap() {
     showAuthView(data.registeredCount || 0);
   }
 
-  appendLog(`[Launcher] NDZE Box Launcher v${state.appVersion} готов (mc.ndze.com)`);
+  appendLog(`[Launcher] NDZE Launcher v${state.appVersion} готов (Vulkan API • mc.ndze.com)`);
   runUpdateCheck(false);
 }
 

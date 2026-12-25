@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NDZE Box Launcher</title>
+  <title>NDZE Launcher</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -15,9 +15,10 @@
     <!-- Minimalist Frameless Titlebar -->
     <header class="titlebar">
       <div class="titlebar-left">
-        <img src="../assets/icon.png" class="brand-icon-img" alt="NDZE BOX" />
-        <span class="brand-title">NDZE <span class="accent-text">BOX</span> LAUNCHER</span>
-        <span class="pill" id="appVersionPill">v2.4.0</span>
+        <img src="../assets/icon.png" class="brand-icon-img" alt="NDZE" />
+        <span class="brand-title">NDZE <span class="accent-text">LAUNCHER</span></span>
+        <span class="pill" id="appVersionPill">v2.5.0</span>
+        <span class="pill pill-java" id="engineStatusPill">Vulkan API ✔</span>
         <span class="pill pill-java" id="javaStatusPill">Java: ...</span>
       </div>
       <div class="titlebar-controls">
@@ -30,12 +31,11 @@
     <!-- FULL-SCREEN GAMING ANIME AUTH / REGISTRATION VIEW -->
     <div class="auth-screen hidden" id="authScreen">
       <div class="auth-left">
-        <img src="../assets/icon.png" class="auth-logo-img" alt="NDZE BOX" />
+        <img src="../assets/icon.png" class="auth-logo-img" alt="NDZE" />
         <div class="auth-badge">★ ОФИЦИАЛЬНЫЙ КЛИЕНТ • mc.ndze.com</div>
-        <h1 class="auth-brand">NDZE <span class="accent-text">BOX</span></h1>
+        <h1 class="auth-brand">NDZE <span class="accent-text">CLIENT</span></h1>
         <p class="auth-tagline">
-          Защищённые уникальные аккаунты, 3 версии Minecraft (<strong>1.21.4 / 1.21.11 / 26.3</strong>),
-          встроенный FPS-пак и полная кастомизация интерфейса.
+          Движок <strong>Vulkan API</strong>, свои минималистичные PvP-визуалы, 3 версии Minecraft (<strong>1.21.4 / 1.21.11 / 26.3</strong>) и защищённые аккаунты.
         </p>
         <div class="auth-wp-dots" id="authWpDots">
           <button class="wp-dot active" data-auth-wp="cyber-anime">Кибер-Аниме</button>
@@ -129,7 +129,7 @@
             <div class="update-banner surface hidden" id="updateBanner">
               <div class="update-info">
                 <span class="tag-accent">ОБНОВЛЕНИЕ</span>
-                <span id="updateBannerText">Доступна новая версия NDZE Box Launcher!</span>
+                <span id="updateBannerText">Доступна новая версия NDZE Launcher!</span>
               </div>
               <button class="btn-play compact" id="btnInstallUpdate">⬇ Обновить</button>
             </div>
@@ -139,8 +139,8 @@
             <div class="hero-banner-overlay">
               <div class="hero-top-row">
                 <div class="hero-title-wrap">
-                  <img src="../assets/icon.png" class="hero-logo-img" alt="NDZE BOX" />
-                  <h1 class="hero-title">NDZE <span class="accent-text">BOX</span></h1>
+                  <img src="../assets/icon.png" class="hero-logo-img" alt="NDZE" />
+                  <h1 class="hero-title">NDZE <span class="accent-text">PVP</span></h1>
                   <span class="hero-role-pill" id="homeRolePill">Владелец</span>
                 </div>
                 <div class="hero-actions-right">
@@ -181,12 +181,12 @@
                 <label class="field-label" style="margin-top:4px;">Быстрый пресет запуска (1 клик)</label>
                 <div class="quick-preset-grid" id="quickPresetGrid">
                   <button class="qpreset-btn" data-qpreset="ultra-fps">
-                    <span class="qp-title">⚡ Ультра FPS</span>
-                    <span class="qp-sub">Все моды • 0 лагов</span>
+                    <span class="qp-title">⚡ Vulkan Ультра</span>
+                    <span class="qp-sub">Vulkan API • 0 лагов</span>
                   </button>
                   <button class="qpreset-btn" data-qpreset="pvp-arena">
-                    <span class="qp-title">⚔ PvP Арена</span>
-                    <span class="qp-sub">1.21.4 • mc.ndze.com</span>
+                    <span class="qp-title">⚔ PvP Минимал</span>
+                    <span class="qp-sub">1.21.4 • Визуалы ON</span>
                   </button>
                   <button class="qpreset-btn" data-qpreset="max-visual">
                     <span class="qp-title">✦ Макс Стиль</span>
@@ -289,15 +289,18 @@
           </div>
         </section>
 
-        <!-- TAB 2: FPS MODS -->
+        <!-- TAB 2: FPS MODS & VULKAN ENGINE -->
         <section class="tab-panel" id="tab-mods">
           <div class="panel-header">
             <div>
-              <h2>FPS &amp; PvP Моды</h2>
-              <p class="panel-sub">Изолированы отдельно для 1.21.4, 1.21.11 и 26.3</p>
+              <h2>Движок Vulkan и FPS-моды</h2>
+              <p class="panel-sub">VulkanMod работает на 1.21.4 и 1.21.11 (конфликтующие OpenGL-моды отключаются автоматически)</p>
             </div>
             <div class="header-actions">
-              <button class="btn-secondary" id="btnMaxFpsPreset">Включить всё</button>
+              <div class="seg-row" id="engineSwitchRow" style="width:210px;">
+                <button class="seg-btn active" data-engine-pick="vulkan">🔥 Vulkan</button>
+                <button class="seg-btn" data-engine-pick="opengl">OpenGL</button>
+              </div>
               <button class="btn-secondary" id="btnOpenModsDir">Папка mods</button>
             </div>
           </div>
@@ -317,6 +320,40 @@
           </div>
 
           <div class="custom-grid">
+            <!-- Custom Minimalist In-Game PvP Visuals -->
+            <div class="card surface span-2">
+              <div class="control-head" style="margin-bottom:2px;">
+                <h3>✦ Свои минималистичные визуалы в игре (NDZE Visuals)</h3>
+                <label class="switch"><input type="checkbox" id="chkVisEnabled" checked /><span class="switch-slider"></span></label>
+              </div>
+              <div class="muted-small">Автоматически собирает лёгкий минималистичный пак текстур под твою тему и подключает его в Minecraft (0 FPS потерь).</div>
+              <label class="field-label" style="margin-top:4px;">Минималистичный PvP-прицел</label>
+              <div class="seg-row" id="crosshairRow">
+                <button class="seg-btn active" data-cross-pick="cross">Тонкий крестик</button>
+                <button class="seg-btn" data-cross-pick="dot">Точка</button>
+                <button class="seg-btn" data-cross-pick="plus">Микро-плюс</button>
+                <button class="seg-btn" data-cross-pick="vanilla">Ванилла</button>
+              </div>
+              <div class="settings-grid" style="gap:8px; margin-top:4px;">
+                <div class="switch-row">
+                  <div class="switch-title">Тёмный минималистичный хотбар</div>
+                  <label class="switch"><input type="checkbox" id="chkVisHotbar" checked /><span class="switch-slider"></span></label>
+                </div>
+                <div class="switch-row">
+                  <div class="switch-title">Низкий огонь (Low Fire в PvP)</div>
+                  <label class="switch"><input type="checkbox" id="chkVisLowFire" checked /><span class="switch-slider"></span></label>
+                </div>
+                <div class="switch-row" style="border:none;">
+                  <div class="switch-title">Чистый обзор (без виньетки/тыквы)</div>
+                  <label class="switch"><input type="checkbox" id="chkVisClear" checked /><span class="switch-slider"></span></label>
+                </div>
+                <div class="switch-row" style="border:none;">
+                  <div class="switch-title">Чистая камера (без тряски и теней)</div>
+                  <label class="switch"><input type="checkbox" id="chkVisCamera" checked /><span class="switch-slider"></span></label>
+                </div>
+              </div>
+            </div>
+
             <!-- Wallpapers Gallery -->
             <div class="card surface span-2">
               <div class="control-head" style="margin-bottom:0;">

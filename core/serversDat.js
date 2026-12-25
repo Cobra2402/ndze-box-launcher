@@ -183,7 +183,7 @@ function ensureNdzeServerPinned(gameDir, serverHost = 'mc.ndze.com', serverPort 
   });
 
   const ndzeEntry = makeServerEntry({
-    name: '\u00A7a\u00A7lNDZE BOX \u00A78\u2022 \u00A7fBoxPvP',
+    name: '\u00A7a\u00A7lNDZE \u00A78\u2022 \u00A7fmc.ndze.com',
     ip: ipStr,
     iconBase64: loadServerIconBase64()
   });

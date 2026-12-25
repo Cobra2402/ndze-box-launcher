@@ -2,26 +2,43 @@ const fs = require('fs');
 const path = require('path');
 const { fetchJson, downloadWithRetry } = require('./mojang');
 
+// Versions officially supported by VulkanMod on Modrinth right now
+const VULKAN_SUPPORTED_VERSIONS = new Set(['1.21.4', '1.21.11']);
+
+// OpenGL-only mods that MUST NOT load alongside VulkanMod (prevents instant startup crashes!)
+const OPENGL_ONLY_SLUGS = new Set(['sodium', 'immediatelyfast']);
+
 const CURATED_MODS = [
   {
     slug: 'fabric-api',
     name: 'Fabric API',
     badge: 'ОБЯЗАТЕЛЬНО',
     required: true,
-    description: 'Базовая библиотека Fabric для работы FPS и PvP-модов.'
+    engine: 'all',
+    description: 'Базовая библиотека Fabric для работы всех модов.'
+  },
+  {
+    slug: 'vulkanmod',
+    name: 'VulkanMod',
+    badge: 'VULKAN API',
+    required: false,
+    engine: 'vulkan',
+    description: 'Заменяет OpenGL на Vulkan API — максимальный FPS и плавность кадра (1.21.4 / 1.21.11).'
   },
   {
     slug: 'sodium',
     name: 'Sodium',
-    badge: '+300% FPS',
+    badge: 'OPENGL FPS',
     required: false,
-    description: 'Движок рендеринга для максимального и стабильного FPS.'
+    engine: 'opengl',
+    description: 'Альтернативный OpenGL-рендерер (используется в режиме OpenGL или на 26.3).'
   },
   {
     slug: 'lithium',
     name: 'Lithium',
     badge: 'ОПТИМИЗАЦИЯ',
     required: false,
+    engine: 'all',
     description: 'Ускоряет физику и тики клиента без изменения PvP.'
   },
   {
@@ -29,20 +46,23 @@ const CURATED_MODS = [
     name: 'FerriteCore',
     badge: '-45% RAM',
     required: false,
-    description: 'Снижает потребление памяти и убирает микрофризы.'
+    engine: 'all',
+    description: 'Снижает потребление оперативной памяти и убирает микрофризы.'
   },
   {
     slug: 'immediatelyfast',
     name: 'ImmediatelyFast',
-    badge: 'HUD & ENTITIES',
+    badge: 'OPENGL HUD',
     required: false,
-    description: 'Ускоряет отрисовку игроков, текста и интерфейса.'
+    engine: 'opengl',
+    description: 'Ускоряет HUD и сущности в режиме OpenGL (авто-отключается в Vulkan).'
   },
   {
     slug: 'entityculling',
     name: 'EntityCulling',
     badge: 'PVP BOOST',
     required: false,
+    engine: 'all',
     description: 'Не тратит FPS на скрытых за стенами игроков.'
   },
   {
@@ -50,6 +70,7 @@ const CURATED_MODS = [
     name: 'Mod Menu',
     badge: 'МЕНЮ',
     required: false,
+    engine: 'all',
     description: 'Удобная настройка модов прямо внутри игры.'
   },
   {
@@ -57,9 +78,14 @@ const CURATED_MODS = [
     name: 'AppleSkin',
     badge: 'PVP HUD',
     required: false,
+    engine: 'all',
     description: 'Показывает насыщение от золотых яблок и еды.'
   }
 ];
+
+function isVulkanSupportedForVersion(mcVersion) {
+  return VULKAN_SUPPORTED_VERSIONS.has(mcVersion);
+}
 
 async function resolveLatestModVersion(slug, mcVersion = '1.21.4') {
   const url = `https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22${encodeURIComponent(mcVersion)}%22%5D`;
@@ -81,7 +107,7 @@ async function resolveLatestModVersion(slug, mcVersion = '1.21.4') {
   };
 }
 
-async function syncMods(appDataRoot, gameDir, mcVersion, enabledModsMap, onProgress, onLog) {
+async function syncMods(appDataRoot, gameDir, mcVersion, enabledModsMap, renderEngine, onProgress, onLog) {
   const modsDir = path.join(gameDir, 'mods');
   const cacheDir = path.join(appDataRoot, 'mod-cache', mcVersion);
   const manifestPath = path.join(modsDir, '.ndze-managed.json');
@@ -97,9 +123,30 @@ async function syncMods(appDataRoot, gameDir, mcVersion, enabledModsMap, onProgr
     previousManaged = {};
   }
 
-  const desired = CURATED_MODS.filter(m => m.required || enabledModsMap[m.slug] !== false);
+  // Determine effective render engine for this Minecraft version
+  const wantVulkan = renderEngine !== 'opengl';
+  const useVulkan = wantVulkan && isVulkanSupportedForVersion(mcVersion);
+  if (wantVulkan && !useVulkan && onLog) {
+    onLog(`[Launcher] VulkanMod пока не вышел для ${mcVersion} — автоматически включён Sodium (OpenGL) без конфликтов.`);
+  } else if (useVulkan && onLog) {
+    onLog(`[Launcher] Рендерер: Vulkan API (VulkanMod) для ${mcVersion}. OpenGL-моды (Sodium/ImmediatelyFast) автоматически отключены.`);
+  }
+
+  const desired = CURATED_MODS.filter(m => {
+    if (m.required) return true;
+    if (useVulkan) {
+      if (m.slug === 'vulkanmod') return true;
+      if (OPENGL_ONLY_SLUGS.has(m.slug)) return false;
+      return enabledModsMap[m.slug] !== false;
+    } else {
+      if (m.slug === 'vulkanmod') return false;
+      return enabledModsMap[m.slug] !== false;
+    }
+  });
+
   const desiredSlugs = new Set(desired.map(m => m.slug));
 
+  // Remove disabled or conflicting managed mods cleanly (never leaves Sodium alongside VulkanMod!)
   for (const [slug, info] of Object.entries(previousManaged)) {
     if (!desiredSlugs.has(slug) && info && info.filename) {
       const target = path.join(modsDir, info.filename);
@@ -107,13 +154,27 @@ async function syncMods(appDataRoot, gameDir, mcVersion, enabledModsMap, onProgr
     }
   }
 
+  // Extra safety sweep: remove any leftover sodium/immediatelyfast jars if Vulkan is active, or vulkanmod if OpenGL is active
+  try {
+    for (const f of fs.readdirSync(modsDir)) {
+      const low = f.toLowerCase();
+      if (!low.endsWith('.jar')) continue;
+      if (useVulkan && (low.startsWith('sodium-') || low.startsWith('immediatelyfast-'))) {
+        try { fs.unlinkSync(path.join(modsDir, f)); } catch {}
+      }
+      if (!useVulkan && low.startsWith('vulkanmod')) {
+        try { fs.unlinkSync(path.join(modsDir, f)); } catch {}
+      }
+    }
+  } catch {}
+
   const nextManaged = {};
   for (let i = 0; i < desired.length; i++) {
     const mod = desired[i];
     const pct = 86 + Math.floor(((i + 1) / Math.max(1, desired.length)) * 12);
     if (onProgress) {
       onProgress({
-        stage: `Синхронизация FPS-модов (${mcVersion})...`,
+        stage: `Синхронизация модов (${useVulkan ? 'Vulkan' : 'OpenGL'} • ${mcVersion})...`,
         percent: pct,
         detail: `${mod.name} (${i + 1}/${desired.length})`
       });
@@ -147,11 +208,13 @@ async function syncMods(appDataRoot, gameDir, mcVersion, enabledModsMap, onProgr
   }
 
   fs.writeFileSync(manifestPath, JSON.stringify(nextManaged, null, 2), 'utf8');
-  return nextManaged;
+  return { managed: nextManaged, effectiveEngine: useVulkan ? 'vulkan' : 'opengl' };
 }
 
 module.exports = {
   CURATED_MODS,
+  VULKAN_SUPPORTED_VERSIONS,
+  isVulkanSupportedForVersion,
   resolveLatestModVersion,
   syncMods
 };

@@ -10,13 +10,29 @@ const { DEFAULT_SETTINGS, SUPPORTED_VERSIONS } = require('./core/config');
 const { compareSemver } = require('./core/updater');
 const auth = require('./core/auth');
 const { ensureNdzeServerPinned, readServersList } = require('./core/serversDat');
+const { ensureMinimalVisualsPack } = require('./core/visuals');
+const { isVulkanSupportedForVersion } = require('./core/modrinth');
 
 async function runTests() {
-  console.log('=== NDZE Box Launcher v2.4.0 Full Self-Test ===');
+  console.log('=== NDZE Launcher v2.5.0 Full Self-Test ===');
 
-  assert.strictEqual(compareSemver('2.4.0', '2.3.1'), 1);
-  assert.strictEqual(compareSemver('2.4.0', '2.4.0'), 0);
+  assert.strictEqual(compareSemver('2.5.0', '2.4.0'), 1);
+  assert.strictEqual(compareSemver('2.5.0', '2.5.0'), 0);
   console.log('[PASS] Updater semver OK');
+
+  // Verify NDZE Minimalist Visuals generator (valid ZIP + options.txt integration)
+  const visTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ndze-vis-'));
+  try {
+    const vis = ensureMinimalVisualsPack(visTmp, DEFAULT_SETTINGS);
+    assert(vis.enabled && vis.entriesCount >= 8, 'Expected >= 8 files in visuals pack');
+    const zipBuf = fs.readFileSync(vis.path);
+    assert.strictEqual(zipBuf.readUInt32LE(0), 0x04034b50, 'Visuals pack must be valid ZIP');
+    const optTxt = fs.readFileSync(path.join(visTmp, 'options.txt'), 'utf8');
+    assert(optTxt.includes('file/NDZE-Minimal-Visuals.zip'), 'options.txt must activate visuals pack');
+    console.log(`[PASS] NDZE Minimal Visuals pack generated (${vis.entriesCount} files, ${zipBuf.length} bytes)`);
+  } finally {
+    fs.rmSync(visTmp, { recursive: true, force: true });
+  }
 
   // Verify Minecraft NBT servers.dat writer + reader + 64x64 PNG icon + duplicate-free pinning
   const nbtTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ndze-nbt-'));
@@ -89,10 +105,11 @@ async function runTests() {
       assert(built.args.includes('mc.ndze.com:25565'));
 
       for (const mod of CURATED_MODS) {
+        if (mod.slug === 'vulkanmod' && !isVulkanSupportedForVersion(v.id)) continue;
         const resolved = await resolveLatestModVersion(mod.slug, v.id);
         assert(resolved.url && resolved.filename.endsWith('.jar'));
       }
-      console.log(`[PASS] All 8 Modrinth FPS mods resolved for ${v.id}`);
+      console.log(`[PASS] All curated mods (${isVulkanSupportedForVersion(v.id) ? 'VulkanMod + ' : ''}Fabric) resolved for ${v.id}`);
     }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

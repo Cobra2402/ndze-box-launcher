@@ -32,6 +32,7 @@ const INCLUDE_FILES = [
   'core/serversDat.js',
   'core/stats.js',
   'core/updater.js',
+  'core/visuals.js',
   'renderer/index.html',
   'renderer/styles.css',
   'renderer/app.js'

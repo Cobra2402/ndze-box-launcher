@@ -1,8 +1,8 @@
 {
-  "name": "ndze-box-launcher",
-  "version": "2.4.0",
-  "author": "NDZE Box",
-  "description": "NDZE Box Launcher — Minimalist Fast Minecraft Fabric Launcher (1.21.4, 1.21.11, 26.3) for mc.ndze.com",
+  "name": "ndze-launcher",
+  "version": "2.5.0",
+  "author": "NDZE",
+  "description": "NDZE Launcher — Minimalist Vulkan Minecraft Fabric Launcher (1.21.4, 1.21.11, 26.3) for mc.ndze.com",
   "main": "electron/main.js",
   "scripts": {
     "start": "electron .",
@@ -10,8 +10,8 @@
     "build:win": "electron-builder --win nsis --x64"
   },
   "build": {
-    "appId": "com.ndze.boxlauncher",
-    "productName": "NDZE Box Launcher",
+    "appId": "com.ndze.launcher",
+    "productName": "NDZE Launcher",
     "compression": "normal",
     "directories": {
       "output": "dist"
@@ -32,7 +32,7 @@
       ],
       "signAndEditExecutable": false,
       "icon": "assets/icon.png",
-      "artifactName": "NDZE-Box-Launcher-Setup-${version}.exe"
+      "artifactName": "NDZE-Launcher-Setup-${version}.exe"
     },
     "nsis": {
       "oneClick": false,
@@ -40,7 +40,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "NDZE Box Launcher",
+      "shortcutName": "NDZE Launcher",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
       "installerLanguages": ["ru_RU", "en_US"],
