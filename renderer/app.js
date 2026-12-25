@@ -10,7 +10,7 @@ const state = {
   supportedVersions: [],
   curatedMods: [],
   uuid: '',
-  appVersion: '2.9.0',
+  appVersion: '2.9.1',
   pcDiag: null,
   discordInfo: null,
   authMode: 'login',
@@ -39,6 +39,15 @@ function showToast(msg) {
   el.classList.remove('hidden');
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => el.classList.add('hidden'), 2500);
+}
+
+async function safeCopy(text, okMsg) {
+  try {
+    await navigator.clipboard.writeText(String(text || ''));
+    showToast(okMsg);
+  } catch {
+    showToast('Не удалось скопировать в буфер');
+  }
 }
 
 function appendLog(line) {
@@ -606,7 +615,9 @@ function renderVersions() {
 function updateLaunchIdleText() {
   if (!state.isLaunching && !state.gameRunning) {
     const v = state.settings.selectedVersion;
-    $('progressStage').textContent = `Готов • Minecraft ${v} Fabric`;
+    const verObj = getSelectedVersionObj();
+    const eng = ((state.settings.renderEngine || 'vulkan') === 'vulkan' && (!verObj || verObj.vulkan !== false)) ? 'Vulkan' : 'Sodium';
+    $('progressStage').textContent = `Готов • Minecraft ${v} (${eng})`;
     $('progressDetail').textContent = state.settings.autoConnect ? 'Авто-вход → mc.ndze.com' : 'Главное меню';
   }
 }
@@ -678,7 +689,10 @@ function renderAllFields() {
   if (prioChk) prioChk.checked = s.highPriority !== false;
   $('chkCloseOnLaunch').checked = Boolean(s.closeOnLaunch);
   $('chkFullscreen').checked = Boolean(s.fullscreen);
-  $('selResolution').value = `${s.resolutionWidth}x${s.resolutionHeight}`;
+  const resSel = $('selResolution');
+  const resVal = `${s.resolutionWidth}x${s.resolutionHeight}`;
+  const hasOpt = Array.from(resSel.options).some(o => o.value === resVal);
+  resSel.value = hasOpt ? resVal : '1280x720';
 
   $('heroRamStat').textContent = `${s.ramMb}M`;
   $('heroAutoStat').textContent = s.autoConnect ? 'ВКЛ' : 'ВЫКЛ';
@@ -832,8 +846,14 @@ function bindEvents() {
   const handleLogout = async () => {
     await window.boxLauncher.logout();
     state.user = null;
+    $('authUsername').value = '';
     $('authPassword').value = '';
     $('authPasswordConfirm').value = '';
+    $('authError').classList.add('hidden');
+    $('authNickStatus').textContent = '';
+    const oldP = $('oldPassInput'); if (oldP) oldP.value = '';
+    const newP = $('newPassInput'); if (newP) newP.value = '';
+    switchTab('home');
     showAuthView(1);
     showToast('Вы вышли из аккаунта');
   };
@@ -883,10 +903,7 @@ function bindEvents() {
   $('btnOpenPacksDir').addEventListener('click', () => window.boxLauncher.openFolder('resourcepacks'));
   $('btnOpenModsDir').addEventListener('click', () => window.boxLauncher.openFolder('mods'));
 
-  $('btnCopyIp').addEventListener('click', () => {
-    navigator.clipboard.writeText('mc.ndze.com');
-    showToast('IP скопирован: mc.ndze.com');
-  });
+  $('btnCopyIp').addEventListener('click', () => safeCopy('mc.ndze.com', 'IP скопирован: mc.ndze.com'));
 
   // Home Quick Wallpapers, Social Links, Shots Folder & 1-Click Presets
   document.querySelectorAll('[data-home-wp]').forEach(btn => {
@@ -907,7 +924,7 @@ function bindEvents() {
   if (homeCustomBtn) homeCustomBtn.addEventListener('click', () => switchTab('customize'));
 
   const openAllNewsBtn = $('btnOpenAllNews');
-  if (openAllNewsBtn) openAllNewsBtn.addEventListener('click', () => switchTab('news'));
+  if (openAllNewsBtn) openAllNewsBtn.addEventListener('click', (e) => { e.stopPropagation(); switchTab('news'); });
   const homeCardStats = $('homeCardStats');
   if (homeCardStats) homeCardStats.addEventListener('click', () => switchTab('profile'));
   const homeCardPc = $('homeCardPc');
@@ -921,12 +938,7 @@ function bindEvents() {
   const joinDsNews = $('btnJoinDiscordNews');
   if (joinDsNews) joinDsNews.addEventListener('click', () => window.boxLauncher.openExternal(DISCORD_NEWS_URL));
   const copyDsLink = $('btnCopyDiscordLink');
-  if (copyDsLink) {
-    copyDsLink.addEventListener('click', () => {
-      navigator.clipboard.writeText(DISCORD_NEWS_URL);
-      showToast('Ссылка Discord скопирована!');
-    });
-  }
+  if (copyDsLink) copyDsLink.addEventListener('click', () => safeCopy(DISCORD_NEWS_URL, 'Ссылка Discord скопирована!'));
 
   const openShotsBtn = $('btnOpenShotsDir');
   if (openShotsBtn) openShotsBtn.addEventListener('click', () => window.boxLauncher.openFolder('screenshots'));
@@ -1141,7 +1153,7 @@ function bindEvents() {
   });
 
   $('btnClearLogs').addEventListener('click', () => { state.logs = []; $('consoleOutput').innerHTML = ''; });
-  $('btnCopyLogs').addEventListener('click', () => { navigator.clipboard.writeText(state.logs.join('\n')); showToast('Логи скопированы'); });
+  $('btnCopyLogs').addEventListener('click', () => safeCopy(state.logs.join('\n'), 'Логи скопированы'));
 
   // Launch & Stop
   $('btnPlay').addEventListener('click', async () => {
@@ -1207,7 +1219,7 @@ async function bootstrap() {
   state.supportedVersions = data.supportedVersions || [];
   state.curatedMods = data.curatedMods || [];
   state.uuid = data.uuid;
-  state.appVersion = data.appVersion || '2.9.0';
+  state.appVersion = data.appVersion || '2.9.1';
   state.isLaunching = data.isLaunching;
   state.gameRunning = data.gameRunning;
 

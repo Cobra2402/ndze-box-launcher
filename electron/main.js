@@ -1,6 +1,7 @@
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
+const { execFile } = require('child_process');
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const config = require('../core/config');
 const { findBestJava, probeJava, clearJavaCache } = require('../core/javaFinder');
@@ -59,7 +60,8 @@ function getWallpaperUrls(settings) {
     else if (fs.existsSync(png)) map[id] = pathToFileURL(png).href;
   }
   if (settings.customWallpaperPath && fs.existsSync(settings.customWallpaperPath)) {
-    map.custom = pathToFileURL(settings.customWallpaperPath).href;
+    const mtime = Math.floor(fs.statSync(settings.customWallpaperPath).mtimeMs);
+    map.custom = `${pathToFileURL(settings.customWallpaperPath).href}?t=${mtime}`;
   }
   return map;
 }
@@ -221,17 +223,24 @@ ipcMain.handle('settings:save', (_event, nextSettings) => {
   if (activeUser && activeUser.username) {
     merged.username = activeUser.username;
   }
-  config.saveSettings(merged);
-  const verObj = config.SUPPORTED_VERSIONS.find(v => v.id === merged.selectedVersion) || config.SUPPORTED_VERSIONS[0];
+  const saved = config.saveSettings(merged);
+  const verObj = config.SUPPORTED_VERSIONS.find(v => v.id === saved.selectedVersion) || config.SUPPORTED_VERSIONS[0];
   return {
-    settings: merged,
-    sys: config.getSystemInfo(merged.selectedVersion),
-    javaInfo: findBestJava(merged.javaPath, verObj.javaMajor, config.RUNTIMES_DIR, false),
-    wallpapers: getWallpaperUrls(merged),
-    customAvatarUrl: getCustomAvatarUrl(merged),
-    uuid: offlineUuid(merged.username || 'NdzePlayer')
+    settings: saved,
+    sys: config.getSystemInfo(saved.selectedVersion),
+    javaInfo: findBestJava(saved.javaPath, verObj.javaMajor, config.RUNTIMES_DIR, false),
+    wallpapers: getWallpaperUrls(saved),
+    customAvatarUrl: getCustomAvatarUrl(saved),
+    uuid: offlineUuid(saved.username || 'NdzePlayer')
   };
 });
+
+function cleanupOldMedia(prefix) {
+  for (const e of ['.png', '.jpg', '.jpeg', '.webp']) {
+    const p = path.join(config.APP_DATA_ROOT, `${prefix}${e}`);
+    try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {}
+  }
+}
 
 ipcMain.handle('avatar:browse', async () => {
   if (!mainWindow || mainWindow.isDestroyed()) return null;
@@ -244,26 +253,25 @@ ipcMain.handle('avatar:browse', async () => {
   const src = res.filePaths[0];
   const ext = (path.extname(src) || '.png').toLowerCase();
   if (!['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) return null;
-  const dest = path.join(config.APP_DATA_ROOT, `custom-avatar${ext}`);
   fs.mkdirSync(config.APP_DATA_ROOT, { recursive: true });
+  cleanupOldMedia('custom-avatar');
+  const dest = path.join(config.APP_DATA_ROOT, `custom-avatar${ext}`);
   fs.copyFileSync(src, dest);
   const s = config.loadSettings();
   s.customAvatarPath = dest;
-  config.saveSettings(s);
+  const saved = config.saveSettings(s);
   return {
-    settings: s,
-    customAvatarUrl: getCustomAvatarUrl(s)
+    settings: saved,
+    customAvatarUrl: getCustomAvatarUrl(saved)
   };
 });
 
 ipcMain.handle('avatar:reset', () => {
   const s = config.loadSettings();
-  if (s.customAvatarPath && fs.existsSync(s.customAvatarPath)) {
-    try { fs.unlinkSync(s.customAvatarPath); } catch {}
-  }
+  cleanupOldMedia('custom-avatar');
   s.customAvatarPath = '';
-  config.saveSettings(s);
-  return { settings: s, customAvatarUrl: '' };
+  const saved = config.saveSettings(s);
+  return { settings: saved, customAvatarUrl: '' };
 });
 
 ipcMain.handle('wallpaper:browse', async () => {
@@ -275,18 +283,20 @@ ipcMain.handle('wallpaper:browse', async () => {
   });
   if (res.canceled || !res.filePaths[0]) return null;
   const src = res.filePaths[0];
-  const ext = path.extname(src) || '.jpg';
-  const dest = path.join(config.APP_DATA_ROOT, `custom-wallpaper${ext}`);
+  const ext = (path.extname(src) || '.jpg').toLowerCase();
+  if (!['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) return null;
   fs.mkdirSync(config.APP_DATA_ROOT, { recursive: true });
+  cleanupOldMedia('custom-wallpaper');
+  const dest = path.join(config.APP_DATA_ROOT, `custom-wallpaper${ext}`);
   fs.copyFileSync(src, dest);
   const s = config.loadSettings();
   s.customWallpaperPath = dest;
   s.wallpaperId = 'custom';
   s.bgStyle = 'wallpaper';
-  config.saveSettings(s);
+  const saved = config.saveSettings(s);
   return {
-    settings: s,
-    wallpapers: getWallpaperUrls(s)
+    settings: saved,
+    wallpapers: getWallpaperUrls(saved)
   };
 });
 
@@ -561,7 +571,11 @@ ipcMain.handle('game:launch', async (_event, latestSettings) => {
 
 ipcMain.handle('game:kill', () => {
   if (gameProcess) {
-    try { gameProcess.kill(); } catch {}
+    const pid = gameProcess.pid;
+    try { gameProcess.kill('SIGKILL'); } catch {}
+    if (process.platform === 'win32' && Number.isInteger(pid) && pid > 0) {
+      execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => {});
+    }
     gameProcess = null;
     isLaunching = false;
     sendToRenderer('game:state', { isLaunching: false, gameRunning: false });

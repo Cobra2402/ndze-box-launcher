@@ -82,7 +82,7 @@ function buildLaunchArgs(settings, installInfo, gameDir) {
     '-Dfile.encoding=UTF-8',
     `-Djava.library.path=${installInfo.nativesDir}`,
     '-Dminecraft.launcher.brand=NDZELauncher',
-    '-Dminecraft.launcher.version=2.9.0',
+    '-Dminecraft.launcher.version=2.9.1',
     '-cp',
     installInfo.classpath.join(path.delimiter),
     installInfo.mainClass
@@ -189,13 +189,20 @@ async function prepareAndLaunch({ appDataRoot, sharedDir, runtimesDir, settings,
   child.stderr.on('data', (chunk) => {
     if (onLog) onLog(chunk.toString('utf8').trimEnd());
   });
-  child.on('close', (code) => {
-    if (onLog) onLog(`[Launcher] Игра (${mcVersion}) завершена с кодом: ${code}`);
+
+  let exitFired = false;
+  const finishOnce = (code, msg) => {
+    if (exitFired) return;
+    exitFired = true;
+    if (onLog && msg) onLog(msg);
     if (onExit) onExit(code);
+  };
+
+  child.on('close', (code) => {
+    finishOnce(code, `[Launcher] Игра (${mcVersion}) завершена с кодом: ${code}`);
   });
   child.on('error', (err) => {
-    if (onLog) onLog(`[Launcher] Ошибка запуска: ${err.message}`);
-    if (onExit) onExit(-1);
+    finishOnce(-1, `[Launcher] Ошибка запуска: ${err.message}`);
   });
 
   return child;

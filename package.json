@@ -1,6 +1,6 @@
 {
   "name": "ndze-launcher",
-  "version": "2.9.0",
+  "version": "2.9.1",
   "author": "NDZE",
   "description": "NDZE Launcher — Minimalist Vulkan Minecraft Fabric Launcher (1.21.4, 1.21.11, 26.3) for mc.ndze.com",
   "main": "electron/main.js",

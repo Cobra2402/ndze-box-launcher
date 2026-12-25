@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #090c12;
   --surface: rgba(15, 20, 30, 0.88);
   --surface-2: rgba(21, 27, 40, 0.88);
@@ -891,6 +892,7 @@ html[data-glow="on"] .btn-play { box-shadow: 0 0 22px var(--accent-soft); }
   user-select: text;
 }
 .input-field:focus { border-color: var(--accent); }
+select.input-field option { background: #0d121d; color: #eef2f9; }
 
 /* Panels & Grids */
 .panel-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
@@ -1255,9 +1257,10 @@ html[data-glow="on"] .btn-play { box-shadow: 0 0 22px var(--accent-soft); }
 .switch-title { font-size: 12.5px; font-weight: 600; }
 
 /* Console */
+#tab-console.active { height: 100%; min-height: 0; padding-bottom: 0; }
 .console-box {
   flex: 1;
-  min-height: 410px;
+  min-height: 0;
   padding: 12px;
   font-family: Consolas, monospace;
   font-size: 11.5px;

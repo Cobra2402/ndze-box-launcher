@@ -42,7 +42,8 @@ function sanitizeHost(h) {
 }
 
 const TOTAL_RAM_MB = Math.floor(os.totalmem() / (1024 * 1024));
-const RECOMMENDED_RAM_MB = Math.min(6144, Math.max(2048, Math.floor(TOTAL_RAM_MB * 0.3 / 512) * 512));
+const MAX_SELECTABLE_RAM_MB = Math.min(16384, Math.max(2048, Math.floor((TOTAL_RAM_MB - 2048) / 512) * 512));
+const RECOMMENDED_RAM_MB = Math.min(MAX_SELECTABLE_RAM_MB, Math.min(6144, Math.max(2048, Math.floor(TOTAL_RAM_MB * 0.3 / 512) * 512)));
 
 const DEFAULT_SETTINGS = {
   username: 'NdzePlayer',
@@ -133,7 +134,7 @@ function loadSettings() {
         sidebarPosition: sanitizeEnum(parsed.sidebarPosition, VALID_SIDEBAR, 'left'),
         playBtnStyle: sanitizeEnum(parsed.playBtnStyle, VALID_PLAY_BTN, 'solid'),
         wallpaperDim: Math.max(25, Math.min(92, Number(parsed.wallpaperDim) || 68)),
-        ramMb: Math.max(1536, Math.min(16384, Number(parsed.ramMb) || RECOMMENDED_RAM_MB)),
+        ramMb: Math.max(1536, Math.min(MAX_SELECTABLE_RAM_MB, Number(parsed.ramMb) || RECOMMENDED_RAM_MB)),
         resolutionWidth: Math.max(640, Math.min(3840, Number(parsed.resolutionWidth) || 1280)),
         resolutionHeight: Math.max(480, Math.min(2160, Number(parsed.resolutionHeight) || 720)),
         jvmPreset: sanitizeEnum(parsed.jvmPreset, VALID_JVM_PRESETS, 'pvp-g1gc'),
@@ -173,7 +174,7 @@ function saveSettings(settings) {
     sidebarPosition: sanitizeEnum(settings.sidebarPosition, VALID_SIDEBAR, 'left'),
     playBtnStyle: sanitizeEnum(settings.playBtnStyle, VALID_PLAY_BTN, 'solid'),
     jvmPreset: sanitizeEnum(settings.jvmPreset, VALID_JVM_PRESETS, 'pvp-g1gc'),
-    ramMb: Math.max(1536, Math.min(16384, Number(settings.ramMb) || RECOMMENDED_RAM_MB)),
+    ramMb: Math.max(1536, Math.min(MAX_SELECTABLE_RAM_MB, Number(settings.ramMb) || RECOMMENDED_RAM_MB)),
     resolutionWidth: Math.max(640, Math.min(3840, Number(settings.resolutionWidth) || 1280)),
     resolutionHeight: Math.max(480, Math.min(2160, Number(settings.resolutionHeight) || 720)),
     serverHost: sanitizeHost(settings.serverHost),
@@ -186,13 +187,14 @@ function saveSettings(settings) {
   fs.writeFileSync(tmp, JSON.stringify(safe, null, 2), 'utf8');
   try { fs.renameSync(tmp, SETTINGS_PATH); }
   catch { fs.copyFileSync(tmp, SETTINGS_PATH); try { fs.unlinkSync(tmp); } catch {} }
+  return safe;
 }
 
 function getSystemInfo(selectedVersion = '1.21.4') {
   return {
     totalRamMb: TOTAL_RAM_MB,
     recommendedRamMb: RECOMMENDED_RAM_MB,
-    maxSelectableRamMb: Math.min(16384, Math.max(2048, Math.floor((TOTAL_RAM_MB - 2048) / 512) * 512)),
+    maxSelectableRamMb: MAX_SELECTABLE_RAM_MB,
     cpuModel: (os.cpus()[0]?.model || 'Unknown CPU').trim(),
     cpuCores: os.cpus().length,
     appDataRoot: APP_DATA_ROOT,
