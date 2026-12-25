@@ -6,10 +6,11 @@ const state = {
   playerStats: null,
   screenshots: [],
   wallpapers: {},
+  customAvatarUrl: '',
   supportedVersions: [],
   curatedMods: [],
   uuid: '',
-  appVersion: '2.7.0',
+  appVersion: '2.7.1',
   pcDiag: null,
   authMode: 'login',
   pendingUpdate: null,
@@ -20,20 +21,16 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 
-const FALLBACK_AVATAR =
-  'data:image/svg+xml;utf8,' +
-  encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-      <rect width="64" height="64" rx="8" fill="#171e2d"/>
-      <rect x="14" y="14" width="36" height="36" rx="4" fill="#d9a066"/>
-      <rect x="14" y="14" width="36" height="10" fill="#4a2e19"/>
-      <rect x="20" y="28" width="7" height="6" fill="#fff"/>
-      <rect x="23" y="28" width="4" height="6" fill="#2563eb"/>
-      <rect x="37" y="28" width="7" height="6" fill="#fff"/>
-      <rect x="37" y="28" width="4" height="6" fill="#2563eb"/>
-      <rect x="26" y="40" width="12" height="4" fill="#7c4a2d"/>
-    </svg>`
-  );
+const FALLBACK_AVATAR = '../assets/icon.png';
+
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function showToast(msg) {
   const el = $('toast');
@@ -219,14 +216,33 @@ function updateAvatars(username) {
   const head = $('miniAvatar');
   const body = $('profileSkinImg');
   const homeBody = $('homeSkinImg');
-  head.onerror = () => { head.src = FALLBACK_AVATAR; };
-  head.src = `https://mc-heads.net/avatar/${encodeURIComponent(safe)}/48`;
-  body.onerror = () => { body.src = FALLBACK_AVATAR; };
-  body.src = `https://mc-heads.net/body/${encodeURIComponent(safe)}/120`;
-  if (homeBody) {
-    homeBody.onerror = () => { homeBody.src = FALLBACK_AVATAR; };
-    homeBody.src = `https://mc-heads.net/body/${encodeURIComponent(safe)}/100`;
+  const custom = state.customAvatarUrl || '';
+
+  if (custom) {
+    head.onerror = () => { head.src = FALLBACK_AVATAR; };
+    head.src = custom;
+    body.classList.add('custom-hd');
+    body.onerror = () => { body.src = FALLBACK_AVATAR; };
+    body.src = custom;
+    if (homeBody) {
+      homeBody.classList.add('custom-hd');
+      homeBody.onerror = () => { homeBody.src = FALLBACK_AVATAR; };
+      homeBody.src = custom;
+    }
+  } else {
+    // Crisp HD 3D isometric head (160px) & 256px body render (no blurry 48px pixelation!)
+    head.onerror = () => { head.src = FALLBACK_AVATAR; };
+    head.src = `https://mc-heads.net/head/${encodeURIComponent(safe)}/160`;
+    body.classList.remove('custom-hd');
+    body.onerror = () => { body.src = FALLBACK_AVATAR; };
+    body.src = `https://mc-heads.net/body/${encodeURIComponent(safe)}/256`;
+    if (homeBody) {
+      homeBody.classList.remove('custom-hd');
+      homeBody.onerror = () => { homeBody.src = FALLBACK_AVATAR; };
+      homeBody.src = `https://mc-heads.net/body/${encodeURIComponent(safe)}/200`;
+    }
   }
+
   $('miniName').textContent = safe;
   $('homeUserBadge').textContent = safe;
   $('profileSkinCaption').textContent = safe;
@@ -287,9 +303,12 @@ function renderScreenshots() {
   for (const shot of list) {
     const el = document.createElement('div');
     el.className = 'shot-thumb';
-    el.style.backgroundImage = `url("${shot.url}")`;
+    el.style.backgroundImage = `url("${encodeURI(shot.url)}")`;
     el.title = `${shot.name} (${shot.version})`;
-    el.innerHTML = `<span class="shot-ver">${shot.version}</span>`;
+    const verSpan = document.createElement('span');
+    verSpan.className = 'shot-ver';
+    verSpan.textContent = shot.version;
+    el.appendChild(verSpan);
     el.addEventListener('click', () => window.boxLauncher.openFile(shot.path));
     grid.appendChild(el);
   }
@@ -351,7 +370,7 @@ function renderOptimizerTab(diag) {
         const row = document.createElement('div');
         row.className = 'proc-row';
         row.innerHTML = `
-          <div class="proc-head"><span class="proc-name">${p.name}</span><span class="proc-mb">${mb} МБ</span></div>
+          <div class="proc-head"><span class="proc-name">${escapeHtml(p.name)}</span><span class="proc-mb">${mb} МБ</span></div>
           <div class="proc-bar-track"><div class="proc-bar-fill" style="width:${pct}%"></div></div>
         `;
         procEl.appendChild(row);
@@ -365,15 +384,16 @@ function renderOptimizerTab(diag) {
     grid.innerHTML = '';
     const statusMap = { ok: 'ОК', warn: 'СОВЕТ', bad: 'ВНИМАНИЕ' };
     for (const item of diag.checklist) {
+      const safeStatus = ['ok', 'warn', 'bad'].includes(item.status) ? item.status : 'ok';
       const card = document.createElement('div');
-      card.className = `card surface check-card status-${item.status || 'ok'}`;
+      card.className = `card surface check-card status-${safeStatus}`;
       card.innerHTML = `
         <div class="check-head">
-          <span class="check-title">${item.title}</span>
-          <span class="check-dot">${statusMap[item.status] || 'ОК'}</span>
+          <span class="check-title">${escapeHtml(item.title)}</span>
+          <span class="check-dot">${statusMap[safeStatus]}</span>
         </div>
-        <div class="check-val" title="${item.value}">${item.value}</div>
-        <div class="check-hint">${item.hint}</div>
+        <div class="check-val" title="${escapeHtml(item.value)}">${escapeHtml(item.value)}</div>
+        <div class="check-hint">${escapeHtml(item.hint)}</div>
       `;
       grid.appendChild(card);
     }
@@ -458,9 +478,9 @@ async function loadNewsFeed() {
     const div = document.createElement('div');
     div.className = 'news-item';
     div.innerHTML = `
-      <div class="news-meta"><span class="news-tag">${n.tag || 'НОВОСТЬ'}</span><span class="news-date">${n.date || ''}</span></div>
-      <div class="news-title">${n.title || ''}</div>
-      <div class="news-body">${n.body || ''}</div>
+      <div class="news-meta"><span class="news-tag">${escapeHtml(n.tag || 'НОВОСТЬ')}</span><span class="news-date">${escapeHtml(n.date || '')}</span></div>
+      <div class="news-title">${escapeHtml(n.title || '')}</div>
+      <div class="news-body">${escapeHtml(n.body || '')}</div>
     `;
     listEl.appendChild(div);
   }
@@ -634,6 +654,7 @@ async function persistSettings() {
   state.sys = res.sys || state.sys;
   state.javaInfo = res.javaInfo !== undefined ? res.javaInfo : state.javaInfo;
   state.wallpapers = res.wallpapers || state.wallpapers;
+  if (res.customAvatarUrl !== undefined) state.customAvatarUrl = res.customAvatarUrl;
   state.uuid = res.uuid;
   $('profileUuid').textContent = state.uuid;
   $('heroRamStat').textContent = `${state.settings.ramMb}M`;
@@ -766,6 +787,28 @@ function bindEvents() {
       showToast('Пароль успешно изменён!');
     }
   });
+
+  const upAva = $('btnUploadAvatar');
+  if (upAva) {
+    upAva.addEventListener('click', async () => {
+      const res = await window.boxLauncher.browseAvatar();
+      if (!res) return;
+      state.settings = res.settings;
+      state.customAvatarUrl = res.customAvatarUrl || '';
+      updateAvatars((state.user && state.user.username) || state.settings.username);
+      showToast('HD аватарка установлена!');
+    });
+  }
+  const rstAva = $('btnResetAvatar');
+  if (rstAva) {
+    rstAva.addEventListener('click', async () => {
+      const res = await window.boxLauncher.resetAvatar();
+      state.settings = res.settings;
+      state.customAvatarUrl = '';
+      updateAvatars((state.user && state.user.username) || state.settings.username);
+      showToast('Возвращён 3D-скин игрока');
+    });
+  }
 
   // Navigation
   document.querySelectorAll('.nav-item').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
@@ -1073,10 +1116,11 @@ async function bootstrap() {
   state.playerStats = data.playerStats || null;
   state.screenshots = data.screenshots || [];
   state.wallpapers = data.wallpapers || {};
+  state.customAvatarUrl = data.customAvatarUrl || '';
   state.supportedVersions = data.supportedVersions || [];
   state.curatedMods = data.curatedMods || [];
   state.uuid = data.uuid;
-  state.appVersion = data.appVersion || '2.7.0';
+  state.appVersion = data.appVersion || '2.7.1';
   state.isLaunching = data.isLaunching;
   state.gameRunning = data.gameRunning;
 

@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data: https://mc-heads.net; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none';" />
   <title>NDZE Launcher</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -17,7 +18,7 @@
       <div class="titlebar-left">
         <img src="../assets/icon.png" class="brand-icon-img" alt="NDZE" />
         <span class="brand-title">NDZE <span class="accent-text">LAUNCHER</span></span>
-        <span class="pill" id="appVersionPill">v2.7.0</span>
+        <span class="pill" id="appVersionPill">v2.7.1</span>
         <span class="pill pill-java" id="engineStatusPill">Vulkan API ✔</span>
         <span class="pill pill-java" id="javaStatusPill">Java: ...</span>
       </div>
@@ -571,6 +572,10 @@
               </div>
               <div class="skin-caption" id="profileSkinCaption">Игрок</div>
               <span class="mini-chip" id="profileRoleBadge">Игрок</span>
+              <div class="inline-row" style="width:100%; justify-content:center; margin-top:4px;">
+                <button class="mini-pill-btn accent-btn" id="btnUploadAvatar">🖼 Свой HD-аватар</button>
+                <button class="mini-pill-btn" id="btnResetAvatar" title="Вернуть 3D-скин">↺</button>
+              </div>
             </div>
             <div class="card surface">
               <h3>Данные аккаунта</h3>
@@ -649,7 +654,7 @@
 
             <div class="card surface">
               <h3>Обновление лаунчера</h3>
-              <div class="muted-small" id="updateSettingsStatus">Текущая: v2.7.0 • Проверка GitHub...</div>
+              <div class="muted-small" id="updateSettingsStatus">Текущая: v2.7.1 • Проверка GitHub...</div>
               <div class="inline-row">
                 <button class="btn-secondary" id="btnSettingsCheckUpdate">↻ Проверить</button>
                 <button class="btn-play compact hidden" id="btnSettingsInstallUpdate">⬇ Обновить</button>

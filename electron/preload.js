@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('boxLauncher', {
   init: () => ipcRenderer.invoke('app:init'),
   saveSettings: (settings) => ipcRenderer.invoke('settings:save', settings),
   browseWallpaper: () => ipcRenderer.invoke('wallpaper:browse'),
+  browseAvatar: () => ipcRenderer.invoke('avatar:browse'),
+  resetAvatar: () => ipcRenderer.invoke('avatar:reset'),
   detectJava: (customPath) => ipcRenderer.invoke('java:detect', customPath),
   browseJava: () => ipcRenderer.invoke('java:browse'),
   openFolder: (kind) => ipcRenderer.invoke('folder:open', kind),

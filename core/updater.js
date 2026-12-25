@@ -9,6 +9,13 @@ const GITHUB_REPO = 'ndze-box-launcher';
 const LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
 const LATEST_RELEASE_WEB = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
 const NEWS_RAW_URL = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/main/news.json`;
+const ALLOWED_RELEASE_PREFIX = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/`;
+const TRUSTED_DOWNLOAD_HOSTS = new Set([
+  'github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com'
+]);
+const SAFE_ASSET_REGEX = /^NDZE-(?:Box-)?Launcher-Setup-\d+\.\d+\.\d+\.exe$/i;
 
 function compareSemver(a, b) {
   const pa = String(a || '0.0.0').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
@@ -20,11 +27,30 @@ function compareSemver(a, b) {
   return 0;
 }
 
+function isTrustedDownloadUrl(rawUrl, requirePrefix = false) {
+  try {
+    const u = new URL(String(rawUrl || ''));
+    if (u.protocol !== 'https:') return false;
+    if (requirePrefix) {
+      return u.href.startsWith(ALLOWED_RELEASE_PREFIX);
+    }
+    return TRUSTED_DOWNLOAD_HOSTS.has(u.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeInstallerName(filename) {
+  const base = path.basename(String(filename || ''));
+  if (SAFE_ASSET_REGEX.test(base)) return base;
+  return 'NDZE-Launcher-Update.exe';
+}
+
 function fetchJson(url) {
   return new Promise((resolve, reject) => {
     const req = https.get(url, {
       headers: {
-        'User-Agent': 'NDZE-Box-Launcher-Updater/2.3',
+        'User-Agent': 'NDZE-Launcher-Updater/2.7',
         'Accept': 'application/vnd.github+json'
       },
       timeout: 12000
@@ -55,7 +81,7 @@ function checkViaWebRedirect() {
   return new Promise((resolve, reject) => {
     const req = https.request(LATEST_RELEASE_WEB, {
       method: 'HEAD',
-      headers: { 'User-Agent': 'NDZE-Box-Launcher-Updater/2.3' },
+      headers: { 'User-Agent': 'NDZE-Launcher-Updater/2.7' },
       timeout: 10000
     }, (res) => {
       res.resume();
@@ -80,22 +106,15 @@ function checkViaWebRedirect() {
 }
 
 async function checkForUpdates(currentVersion) {
-  // 1. Try zero-rate-limit web redirect first (never hits 60/hr API 403!)
   try {
     const info = await checkViaWebRedirect();
     const hasUpdate = compareSemver(info.latestVersion, currentVersion) > 0;
-    return {
-      ok: true,
-      hasUpdate,
-      currentVersion,
-      ...info
-    };
+    return { ok: true, hasUpdate, currentVersion, ...info };
   } catch {
-    // 2. Fallback to GitHub REST API
     try {
       const release = await fetchJson(LATEST_RELEASE_API);
       const latestVersion = String(release.tag_name || '').replace(/^v/i, '');
-      const exeAsset = (release.assets || []).find(a => a.name && a.name.toLowerCase().endsWith('.exe'));
+      const exeAsset = (release.assets || []).find(a => a.name && SAFE_ASSET_REGEX.test(a.name));
       const hasUpdate = Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0 && exeAsset);
       return {
         ok: true,
@@ -115,16 +134,16 @@ async function checkForUpdates(currentVersion) {
 
 const FALLBACK_NEWS = [
   {
-    tag: 'ОБНОВЛЕНИЕ v2.3.0',
+    tag: 'НОВОЕ • v2.7.1',
     date: 'Сегодня',
-    title: 'Новый Dashboard, статистика, пресеты и монитор ПК',
-    body: 'Добавлены быстрые профили запуска в 1 клик, счётчик наигранного времени, монитор CPU/RAM и галерея скриншотов.'
+    title: 'Усиленная безопасность + HD-аватарка и Мастер оптимизации',
+    body: 'Закрыты уязвимости IPC/сессий, обновлены HD-аватар и логотип, добавлены BadOptimizations, Krypton и Dynamic FPS.'
   },
   {
-    tag: 'СЕРВЕР mc.ndze.com',
-    date: 'Активно',
-    title: 'Поддержка 1.21.4, 1.21.11 и 26.3 на Fabric',
-    body: 'Заходи на BoxPvP в 1 клик с авто-установкой Sodium, Lithium, FerriteCore и защитой уникального ника.'
+    tag: 'СЕРВЕР • mc.ndze.com',
+    date: 'Сезон 1',
+    title: 'Поддержка 1.21.4, 1.21.11 и 26.3 на Vulkan API',
+    body: 'Подключайся на mc.ndze.com в 1 клик с авто-установкой VulkanMod, Lithium, FerriteCore и защитой аккаунта.'
   }
 ];
 
@@ -136,13 +155,34 @@ async function fetchNews() {
   return FALLBACK_NEWS;
 }
 
+function verifyPeHeader(filePath) {
+  try {
+    const st = fs.statSync(filePath);
+    if (st.size < 1024 * 1024) return false;
+    const fd = fs.openSync(filePath, 'r');
+    const hdr = Buffer.alloc(2);
+    fs.readSync(fd, hdr, 0, 2, 0);
+    fs.closeSync(fd);
+    return hdr[0] === 0x4d && hdr[1] === 0x5a; // 'MZ'
+  } catch {
+    return false;
+  }
+}
+
 function downloadInstaller(url, filename, onProgress) {
   return new Promise((resolve, reject) => {
-    const dest = path.join(os.tmpdir(), filename || 'NDZE-Box-Launcher-Update.exe');
+    if (!isTrustedDownloadUrl(url, true)) {
+      return reject(new Error('Недоверенный URL обновления — загрузка заблокирована!'));
+    }
+    const safeName = sanitizeInstallerName(filename);
+    const dest = path.join(os.tmpdir(), safeName);
     const doGet = (targetUrl, depth = 0) => {
       if (depth > 8) return reject(new Error('Too many redirects'));
+      if (!isTrustedDownloadUrl(targetUrl, false)) {
+        return reject(new Error('Редирект на недоверенный хост заблокирован!'));
+      }
       const req = https.get(targetUrl, {
-        headers: { 'User-Agent': 'NDZE-Box-Launcher-Updater/2.3' },
+        headers: { 'User-Agent': 'NDZE-Launcher-Updater/2.7' },
         timeout: 120000
       }, (res) => {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
@@ -163,7 +203,13 @@ function downloadInstaller(url, filename, onProgress) {
           }
         });
         res.pipe(file);
-        file.on('finish', () => file.close(() => resolve(dest)));
+        file.on('finish', () => file.close(() => {
+          if (!verifyPeHeader(dest)) {
+            try { fs.unlinkSync(dest); } catch {}
+            return reject(new Error('Файл установщика повреждён (неверный формат EXE)'));
+          }
+          resolve(dest);
+        }));
         file.on('error', (err) => { try { fs.unlinkSync(dest); } catch {} reject(err); });
       });
       req.on('error', reject);
@@ -174,7 +220,12 @@ function downloadInstaller(url, filename, onProgress) {
 }
 
 function launchInstallerAndExit(installerPath, quitFn) {
-  const child = spawn(installerPath, [], { detached: true, stdio: 'ignore' });
+  const resolved = path.resolve(String(installerPath || ''));
+  const tmpRoot = path.resolve(os.tmpdir()) + path.sep;
+  if (!resolved.startsWith(tmpRoot) || !SAFE_ASSET_REGEX.test(path.basename(resolved))) {
+    throw new Error('Заблокирован запуск недоверенного файла');
+  }
+  const child = spawn(resolved, [], { detached: true, stdio: 'ignore' });
   child.unref();
   if (typeof quitFn === 'function') setTimeout(quitFn, 500);
 }
@@ -183,6 +234,8 @@ module.exports = {
   GITHUB_OWNER,
   GITHUB_REPO,
   compareSemver,
+  isTrustedDownloadUrl,
+  sanitizeInstallerName,
   checkForUpdates,
   fetchNews,
   downloadInstaller,

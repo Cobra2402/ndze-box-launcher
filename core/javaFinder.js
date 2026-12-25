@@ -5,7 +5,10 @@ const { execFileSync, spawnSync } = require('child_process');
 
 function probeJava(execPath) {
   try {
-    if (!execPath || !fs.existsSync(execPath)) return null;
+    if (!execPath || typeof execPath !== 'string' || !fs.existsSync(execPath)) return null;
+    // Security: strictly allow only java.exe or javaw.exe binaries
+    const base = path.basename(execPath).toLowerCase();
+    if (base !== 'java.exe' && base !== 'javaw.exe') return null;
     const res = spawnSync(execPath, ['-version'], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],

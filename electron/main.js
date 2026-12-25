@@ -64,6 +64,13 @@ function getWallpaperUrls(settings) {
   return map;
 }
 
+function getCustomAvatarUrl(settings) {
+  if (settings.customAvatarPath && fs.existsSync(settings.customAvatarPath)) {
+    return `${pathToFileURL(settings.customAvatarPath).href}?t=${Math.floor(fs.statSync(settings.customAvatarPath).mtimeMs)}`;
+  }
+  return '';
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1060,
@@ -80,8 +87,16 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       spellcheck: false
+    }
+  });
+
+  // Security: block popups and unauthorized external navigations inside launcher window
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    if (!targetUrl.startsWith('file://')) {
+      event.preventDefault();
     }
   });
 
@@ -148,6 +163,7 @@ ipcMain.handle('app:init', () => {
     pcMetrics: stats.getPcMetrics(),
     screenshots: stats.getRecentScreenshots(4),
     wallpapers: getWallpaperUrls(settings),
+    customAvatarUrl: getCustomAvatarUrl(settings),
     supportedVersions: config.SUPPORTED_VERSIONS,
     curatedMods: CURATED_MODS,
     uuid: offlineUuid((activeUser && activeUser.username) || settings.username || 'NdzePlayer'),
@@ -212,8 +228,42 @@ ipcMain.handle('settings:save', (_event, nextSettings) => {
     sys: config.getSystemInfo(merged.selectedVersion),
     javaInfo: findBestJava(merged.javaPath, verObj.javaMajor, config.RUNTIMES_DIR, false),
     wallpapers: getWallpaperUrls(merged),
+    customAvatarUrl: getCustomAvatarUrl(merged),
     uuid: offlineUuid(merged.username || 'NdzePlayer')
   };
+});
+
+ipcMain.handle('avatar:browse', async () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return null;
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Выберите HD аватарку (PNG / JPG / WEBP)',
+    filters: [{ name: 'Изображения', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    properties: ['openFile']
+  });
+  if (res.canceled || !res.filePaths[0]) return null;
+  const src = res.filePaths[0];
+  const ext = (path.extname(src) || '.png').toLowerCase();
+  if (!['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) return null;
+  const dest = path.join(config.APP_DATA_ROOT, `custom-avatar${ext}`);
+  fs.mkdirSync(config.APP_DATA_ROOT, { recursive: true });
+  fs.copyFileSync(src, dest);
+  const s = config.loadSettings();
+  s.customAvatarPath = dest;
+  config.saveSettings(s);
+  return {
+    settings: s,
+    customAvatarUrl: getCustomAvatarUrl(s)
+  };
+});
+
+ipcMain.handle('avatar:reset', () => {
+  const s = config.loadSettings();
+  if (s.customAvatarPath && fs.existsSync(s.customAvatarPath)) {
+    try { fs.unlinkSync(s.customAvatarPath); } catch {}
+  }
+  s.customAvatarPath = '';
+  config.saveSettings(s);
+  return { settings: s, customAvatarUrl: '' };
 });
 
 ipcMain.handle('wallpaper:browse', async () => {
@@ -273,18 +323,29 @@ ipcMain.handle('folder:open', async (_event, kind) => {
 });
 
 ipcMain.handle('file:open', async (_event, filePath) => {
-  if (filePath && fs.existsSync(filePath)) {
-    await shell.openPath(filePath);
+  // Security: strictly allow opening only screenshot images inside INSTANCES_DIR (blocks arbitrary .exe execution!)
+  if (typeof filePath !== 'string' || !filePath) return false;
+  const resolved = path.resolve(filePath);
+  const allowedRoot = path.resolve(config.INSTANCES_DIR) + path.sep;
+  const ext = path.extname(resolved).toLowerCase();
+  if (!resolved.toLowerCase().startsWith(allowedRoot.toLowerCase())) return false;
+  if (!['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) return false;
+  if (fs.existsSync(resolved)) {
+    await shell.openPath(resolved);
     return true;
   }
   return false;
 });
 
-ipcMain.handle('url:openExternal', async (_event, url) => {
-  if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
-    await shell.openExternal(url);
-    return true;
-  }
+const ALLOWED_EXTERNAL_HOSTS = new Set(['github.com', 'mc.ndze.com', 'ndze.com']);
+ipcMain.handle('url:openExternal', async (_event, rawUrl) => {
+  try {
+    const u = new URL(String(rawUrl || ''));
+    if (u.protocol === 'https:' && ALLOWED_EXTERNAL_HOSTS.has(u.hostname.toLowerCase())) {
+      await shell.openExternal(u.href);
+      return true;
+    }
+  } catch {}
   return false;
 });
 
@@ -412,10 +473,13 @@ ipcMain.handle('update:check', async () => {
 
 ipcMain.handle('update:downloadAndInstall', async (_event, downloadUrl, assetName) => {
   if (isUpdating) return { ok: false, error: 'Обновление уже загружается' };
-  if (!downloadUrl) return { ok: false, error: 'Ссылка на установщик не найдена' };
+  if (!downloadUrl || !updater.isTrustedDownloadUrl(downloadUrl, true)) {
+    return { ok: false, error: 'Недоверенный URL обновления заблокирован' };
+  }
+  const safeAsset = updater.sanitizeInstallerName(assetName);
   isUpdating = true;
   try {
-    const installerPath = await updater.downloadInstaller(downloadUrl, assetName, (percent, received, total) => {
+    const installerPath = await updater.downloadInstaller(downloadUrl, safeAsset, (percent, received, total) => {
       sendToRenderer('update:progress', { percent, received, total });
     });
     updater.launchInstallerAndExit(installerPath, () => app.quit());

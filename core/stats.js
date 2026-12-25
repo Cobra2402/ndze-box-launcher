@@ -25,7 +25,10 @@ function loadStats() {
 
 function saveStats(stats) {
   fs.mkdirSync(APP_DATA_ROOT, { recursive: true });
-  fs.writeFileSync(STATS_PATH, JSON.stringify(stats, null, 2), 'utf8');
+  const tmp = `${STATS_PATH}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(stats, null, 2), 'utf8');
+  try { fs.renameSync(tmp, STATS_PATH); }
+  catch { fs.copyFileSync(tmp, STATS_PATH); try { fs.unlinkSync(tmp); } catch {} }
 }
 
 function recordLaunchStart(mcVersion) {

@@ -330,7 +330,16 @@ html[data-sidebar="right"] .content { order: 1; }
 }
 .profile-mini:hover { border-color: var(--accent); }
 
-.mini-avatar { width: 34px; height: 34px; border-radius: 7px; image-rendering: pixelated; }
+.mini-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  object-fit: cover;
+  image-rendering: auto;
+  border: 1px solid var(--border-hover);
+  background: #0d121d;
+  flex-shrink: 0;
+}
 .mini-name { font-weight: 700; font-size: 13px; max-width: 115px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini-sub { font-size: 11px; color: var(--success); }
 
@@ -541,14 +550,21 @@ html[data-potato="on"] * { transition: none !important; animation: none !importa
 /* Player Stats Card */
 .stats-top { display: flex; align-items: center; gap: 12px; }
 .home-skin-mini {
-  width: 58px;
+  width: 62px;
   height: 92px;
   object-fit: contain;
-  image-rendering: pixelated;
+  image-rendering: auto;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: calc(var(--radius) - 4px);
   padding: 4px;
+}
+.home-skin-mini.custom-hd {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  padding: 0;
+  border-radius: 12px;
 }
 .stats-grid-mini {
   flex: 1;
@@ -964,8 +980,9 @@ html[data-glow="on"] .btn-play { box-shadow: 0 0 22px var(--accent-soft); }
 /* Profile & Settings */
 .profile-layout { display: grid; grid-template-columns: 220px 1fr; gap: 12px; }
 .skin-preview-card { align-items: center; text-align: center; }
-.skin-stage { width: 145px; height: 205px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); display: grid; place-items: center; }
-.skin-body-img { max-height: 180px; image-rendering: pixelated; }
+.skin-stage { width: 152px; height: 205px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); display: grid; place-items: center; overflow: hidden; }
+.skin-body-img { max-height: 184px; max-width: 140px; object-fit: contain; image-rendering: auto; }
+.skin-body-img.custom-hd { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; }
 .skin-caption { font-size: 13px; font-weight: 700; }
 .mono-box {
   font-family: Consolas, monospace;

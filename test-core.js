@@ -2,12 +2,12 @@ const assert = require('assert');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
-const { findBestJava } = require('./core/javaFinder');
+const { findBestJava, probeJava } = require('./core/javaFinder');
 const { resolveMetadata } = require('./core/mojang');
 const { CURATED_MODS, resolveLatestModVersion } = require('./core/modrinth');
 const { offlineUuid, buildLaunchArgs } = require('./core/gameRunner');
 const { DEFAULT_SETTINGS, SUPPORTED_VERSIONS } = require('./core/config');
-const { compareSemver } = require('./core/updater');
+const { compareSemver, isTrustedDownloadUrl, sanitizeInstallerName } = require('./core/updater');
 const auth = require('./core/auth');
 const { ensureNdzeServerPinned, readServersList } = require('./core/serversDat');
 const { ensureMinimalVisualsPack } = require('./core/visuals');
@@ -15,11 +15,24 @@ const { isVulkanSupportedForVersion } = require('./core/modrinth');
 const { diagnosePc, cleanTempAndLogs } = require('./core/pcOptimizer');
 
 async function runTests() {
-  console.log('=== NDZE Launcher v2.7.0 Full Self-Test ===');
+  console.log('=== NDZE Launcher v2.7.1 Full Security & Core Self-Test ===');
 
-  assert.strictEqual(compareSemver('2.7.0', '2.6.0'), 1);
-  assert.strictEqual(compareSemver('2.7.0', '2.7.0'), 0);
-  console.log('[PASS] Updater semver OK');
+  assert.strictEqual(compareSemver('2.7.1', '2.7.0'), 1);
+  assert.strictEqual(compareSemver('2.7.1', '2.7.1'), 0);
+  // Security: Updater URL allowlist & path traversal defense
+  assert.strictEqual(isTrustedDownloadUrl('https://github.com/Cobra2402/ndze-box-launcher/releases/download/v2.7.1/NDZE-Launcher-Setup-2.7.1.exe', true), true);
+  assert.strictEqual(isTrustedDownloadUrl('https://evil.com/virus.exe', true), false);
+  assert.strictEqual(isTrustedDownloadUrl('http://github.com/Cobra2402/ndze-box-launcher/releases/download/v2.7.1/a.exe', true), false);
+  assert.strictEqual(sanitizeInstallerName('../../evil.exe'), 'NDZE-Launcher-Update.exe');
+  assert.strictEqual(sanitizeInstallerName('NDZE-Launcher-Setup-2.7.1.exe'), 'NDZE-Launcher-Setup-2.7.1.exe');
+  // Security: probeJava refuses arbitrary non-java executables
+  assert.strictEqual(probeJava('C:\\Windows\\System32\\cmd.exe'), null);
+  // HD Icon quality check (512x512 icon.png + 64x64 server-icon.png)
+  const appIconBuf = fs.readFileSync(path.join(__dirname, 'assets', 'icon.png'));
+  assert.strictEqual(appIconBuf.readUInt32BE(0), 0x89504e47, 'icon.png must be valid PNG');
+  assert.strictEqual(appIconBuf.readUInt32BE(16), 512, 'icon.png must be 512px HD');
+  assert.strictEqual(appIconBuf.readUInt32BE(20), 512, 'icon.png must be 512px HD');
+  console.log('[PASS] Security (Updater Allowlist, Path Traversal, Java Probe Guard) + 512px HD Icon OK');
 
   // Verify 6-Point PC Diagnostics, Action Plan, Top Processes & Cache Cleaner
   const javaProbe = findBestJava('', 21);
@@ -107,12 +120,27 @@ async function runTests() {
   assert(!rBadPass.ok && rBadPass.code === 'WRONG_PASSWORD', 'Wrong password MUST be blocked!');
   const rLogin = auth.loginAccount(testNick.toUpperCase(), 'secret123', false);
   assert(rLogin.ok && rLogin.user.username === testNick, 'Valid login should succeed');
+  // Security: Forged session.json without valid HMAC signature MUST be rejected!
+  const sessFile = path.join(require('./core/config').APP_DATA_ROOT, 'session.json');
+  const hadSess = fs.existsSync(sessFile);
+  const backupSess = hadSess ? fs.readFileSync(sessFile, 'utf8') : null;
+  try {
+    fs.writeFileSync(sessFile, JSON.stringify({ username: testNick, usernameLower: testNick.toLowerCase(), token: 'fake', signature: '00'.repeat(32) }));
+    assert.strictEqual(auth.getCurrentSession(), null, 'Forged session.json MUST be rejected!');
+  } finally {
+    if (hadSess && backupSess) fs.writeFileSync(sessFile, backupSess, 'utf8');
+    else try { fs.unlinkSync(sessFile); } catch {}
+  }
+  // Security: Brute-force rate limiter triggers after 5 wrong attempts
+  for (let i = 0; i < 5; i++) auth.loginAccount(testNick, 'wrong_' + i, false);
+  const rLocked = auth.loginAccount(testNick, 'secret123', false);
+  assert(!rLocked.ok && rLocked.code === 'RATE_LIMITED', 'Brute-force lockout MUST trigger after 5 bad logins');
   // Clean up test account from accounts.json
   const accFile = path.join(require('./core/config').APP_DATA_ROOT, 'accounts.json');
   const store = JSON.parse(fs.readFileSync(accFile, 'utf8'));
   store.accounts = store.accounts.filter(a => a.username !== testNick);
   fs.writeFileSync(accFile, JSON.stringify(store, null, 2), 'utf8');
-  console.log('[PASS] Unique-account auth & anti-takeover protection OK');
+  console.log('[PASS] Unique-account auth, HMAC session forgery defense & brute-force lockout OK');
 
   const java = findBestJava('', 21);
   assert(java && java.major >= 21, `Expected Java 21+, got: ${JSON.stringify(java)}`);
