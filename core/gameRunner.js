@@ -6,6 +6,7 @@ const { ensureJavaRuntime, toJavaw } = require('./javaFinder');
 const { resolveMetadata, ensureMinecraftAndFabric } = require('./mojang');
 const { syncMods } = require('./modrinth');
 const { sanitizeVersion, ensureDirs } = require('./config');
+const { ensureNdzeServerPinned } = require('./serversDat');
 
 function offlineUuid(username) {
   const hash = crypto.createHash('md5').update(`OfflinePlayer:${username}`, 'utf8').digest();
@@ -78,7 +79,7 @@ function buildLaunchArgs(settings, installInfo, gameDir) {
     '-Dfile.encoding=UTF-8',
     `-Djava.library.path=${installInfo.nativesDir}`,
     '-Dminecraft.launcher.brand=NDZEBoxLauncher',
-    '-Dminecraft.launcher.version=2.1.1',
+    '-Dminecraft.launcher.version=2.4.0',
     '-cp',
     installInfo.classpath.join(path.delimiter),
     installInfo.mainClass
@@ -113,6 +114,12 @@ async function prepareAndLaunch({ appDataRoot, sharedDir, runtimesDir, settings,
   const mcVersion = sanitizeVersion(settings.selectedVersion);
   const gameDir = ensureDirs(mcVersion);
   seedFastOptionsIfMissing(gameDir);
+  try {
+    const pin = ensureNdzeServerPinned(gameDir, settings.serverHost || 'mc.ndze.com', settings.serverPort || 25565);
+    if (onLog) onLog(`[Launcher] Сервер mc.ndze.com закреплён в списке «Сетевая игра» (иконка: ${pin.hasIcon ? 'да' : 'нет'})`);
+  } catch (err) {
+    if (onLog) onLog(`[WARN] Не удалось обновить servers.dat: ${err.message}`);
+  }
 
   if (onProgress) onProgress({ stage: `Подготовка ${mcVersion}...`, percent: 2, detail: 'Проверка требований Java' });
   const { mcMeta } = await resolveMetadata(sharedDir, mcVersion);

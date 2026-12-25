@@ -9,13 +9,35 @@ const { offlineUuid, buildLaunchArgs } = require('./core/gameRunner');
 const { DEFAULT_SETTINGS, SUPPORTED_VERSIONS } = require('./core/config');
 const { compareSemver } = require('./core/updater');
 const auth = require('./core/auth');
+const { ensureNdzeServerPinned, readServersList } = require('./core/serversDat');
 
 async function runTests() {
-  console.log('=== NDZE Box Launcher v2.2.0 Full Self-Test ===');
+  console.log('=== NDZE Box Launcher v2.4.0 Full Self-Test ===');
 
-  assert.strictEqual(compareSemver('2.2.0', '2.1.1'), 1);
-  assert.strictEqual(compareSemver('2.2.0', '2.2.0'), 0);
+  assert.strictEqual(compareSemver('2.4.0', '2.3.1'), 1);
+  assert.strictEqual(compareSemver('2.4.0', '2.4.0'), 0);
   console.log('[PASS] Updater semver OK');
+
+  // Verify Minecraft NBT servers.dat writer + reader + 64x64 PNG icon + duplicate-free pinning
+  const nbtTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ndze-nbt-'));
+  try {
+    const p1 = ensureNdzeServerPinned(nbtTmp, 'mc.ndze.com', 25565);
+    assert(p1.hasIcon && p1.count === 1, 'Expected 1 pinned server with icon');
+    const list1 = readServersList(p1.datPath);
+    assert.strictEqual(list1.length, 1);
+    assert.strictEqual(list1[0].value.ip.value, 'mc.ndze.com');
+    const iconBuf = Buffer.from(list1[0].value.icon.value, 'base64');
+    // Check PNG signature (89 50 4E 47) and exact 64x64 dimensions in IHDR chunk
+    assert.strictEqual(iconBuf.readUInt32BE(0), 0x89504e47, 'Server icon must be valid PNG');
+    assert.strictEqual(iconBuf.readUInt32BE(16), 64, 'Server icon width must be 64px');
+    assert.strictEqual(iconBuf.readUInt32BE(20), 64, 'Server icon height must be 64px');
+    // Calling a second time must not duplicate mc.ndze.com
+    const p2 = ensureNdzeServerPinned(nbtTmp, 'mc.ndze.com', 25565);
+    assert.strictEqual(p2.count, 1, 'Re-pinning must not duplicate server');
+    console.log('[PASS] Minecraft NBT servers.dat + 64x64 NDZE BOX icon verified!');
+  } finally {
+    fs.rmSync(nbtTmp, { recursive: true, force: true });
+  }
 
   // Auth unique-account anti-takeover tests (isolated temporary nick)
   const testNick = 'NdzeTest_' + Math.floor(Math.random() * 9000 + 1000);

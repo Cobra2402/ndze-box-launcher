@@ -1,6 +1,6 @@
 {
   "name": "ndze-box-launcher",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "author": "NDZE Box",
   "description": "NDZE Box Launcher — Minimalist Fast Minecraft Fabric Launcher (1.21.4, 1.21.11, 26.3) for mc.ndze.com",
   "main": "electron/main.js",

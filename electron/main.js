@@ -9,6 +9,7 @@ const { prepareAndLaunch, offlineUuid } = require('../core/gameRunner');
 const updater = require('../core/updater');
 const auth = require('../core/auth');
 const stats = require('../core/stats');
+const { ensureNdzeServerPinned } = require('../core/serversDat');
 
 let mainWindow = null;
 let gameProcess = null;
@@ -107,7 +108,10 @@ function sendToRenderer(channel, payload) {
 if (gotLock) {
   app.whenReady().then(() => {
     const s = config.loadSettings();
-    config.ensureDirs(s.selectedVersion);
+    for (const v of config.SUPPORTED_VERSIONS) {
+      const gDir = config.ensureDirs(v.id);
+      try { ensureNdzeServerPinned(gDir, s.serverHost || 'mc.ndze.com', s.serverPort || 25565); } catch {}
+    }
     activeUser = auth.getCurrentSession();
     createWindow();
     app.on('activate', () => {

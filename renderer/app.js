@@ -9,7 +9,7 @@ const state = {
   supportedVersions: [],
   curatedMods: [],
   uuid: '',
-  appVersion: '2.3.1',
+  appVersion: '2.4.0',
   authMode: 'login',
   pendingUpdate: null,
   isLaunching: false,

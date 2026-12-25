@@ -122,7 +122,9 @@ html[data-bg="gradient"] body {
 }
 
 .titlebar-left { display: flex; align-items: center; gap: 9px; }
-.brand-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.brand-icon-img { width: 22px; height: 22px; border-radius: 5px; object-fit: cover; }
+.auth-logo-img { width: 68px; height: 68px; border-radius: 14px; object-fit: cover; border: 1px solid var(--border-hover); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); }
+.hero-logo-img { width: 34px; height: 34px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border-hover); }
 .brand-title { font-weight: 800; font-size: 13px; letter-spacing: 0.9px; }
 
 .pill {
