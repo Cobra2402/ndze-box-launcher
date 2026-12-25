@@ -23,6 +23,7 @@ const INCLUDE_FILES = [
   'electron/main.js',
   'electron/preload.js',
   'core/auth.js',
+  'core/externalAuth.js',
   'core/config.js',
   'core/javaFinder.js',
   'core/slp.js',

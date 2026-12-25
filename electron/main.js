@@ -2,13 +2,14 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { execFile } = require('child_process');
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage } = require('electron');
 const config = require('../core/config');
 const { findBestJava, probeJava, clearJavaCache } = require('../core/javaFinder');
 const { CURATED_MODS } = require('../core/modrinth');
 const { prepareAndLaunch, offlineUuid } = require('../core/gameRunner');
 const updater = require('../core/updater');
 const auth = require('../core/auth');
+const externalAuth = require('../core/externalAuth');
 const stats = require('../core/stats');
 const { ensureNdzeServerPinned } = require('../core/serversDat');
 const { diagnosePc, cleanTempAndLogs } = require('../core/pcOptimizer');
@@ -125,6 +126,15 @@ function sendToRenderer(channel, payload) {
 
 if (gotLock) {
   app.whenReady().then(() => {
+    // Enable OS-level Windows DPAPI encryption for Microsoft / Ely.by tokens
+    try {
+      if (safeStorage && safeStorage.isEncryptionAvailable()) {
+        auth.configureTokenCipher(
+          (plain) => safeStorage.encryptString(String(plain || '')).toString('base64'),
+          (enc) => safeStorage.decryptString(Buffer.from(String(enc || ''), 'base64'))
+        );
+      }
+    } catch {}
     const s = config.loadSettings();
     for (const v of config.SUPPORTED_VERSIONS) {
       const gDir = config.ensureDirs(v.id);
@@ -160,6 +170,7 @@ ipcMain.handle('app:init', () => {
     sys,
     javaInfo,
     user: activeUser,
+    accounts: auth.listAllAccounts(),
     registeredCount: auth.listRegisteredCount(),
     playerStats: stats.getStatsSummary(),
     pcMetrics: stats.getPcMetrics(),
@@ -168,7 +179,7 @@ ipcMain.handle('app:init', () => {
     customAvatarUrl: getCustomAvatarUrl(settings),
     supportedVersions: config.SUPPORTED_VERSIONS,
     curatedMods: CURATED_MODS,
-    uuid: offlineUuid((activeUser && activeUser.username) || settings.username || 'NdzePlayer'),
+    uuid: (activeUser && activeUser.uuid) || offlineUuid((activeUser && activeUser.username) || settings.username || 'NdzePlayer'),
     appVersion: app.getVersion(),
     gameRunning: Boolean(gameProcess),
     isLaunching
@@ -187,7 +198,7 @@ ipcMain.handle('auth:register', (_event, username, password, remember) => {
     const s = config.loadSettings();
     s.username = res.user.username;
     config.saveSettings(s);
-    return { ...res, uuid: offlineUuid(res.user.username) };
+    return { ...res, uuid: offlineUuid(res.user.username), accounts: auth.listAllAccounts() };
   }
   return res;
 });
@@ -199,9 +210,143 @@ ipcMain.handle('auth:login', (_event, username, password, remember) => {
     const s = config.loadSettings();
     s.username = res.user.username;
     config.saveSettings(s);
-    return { ...res, uuid: offlineUuid(res.user.username) };
+    return { ...res, uuid: offlineUuid(res.user.username), accounts: auth.listAllAccounts() };
   }
   return res;
+});
+
+// Official Microsoft OAuth2 login directly on Microsoft's real site (login.live.com)
+let msAuthInFlight = false;
+ipcMain.handle('auth:microsoftLogin', async (_event, remember) => {
+  if (msAuthInFlight) return { ok: false, error: 'Окно входа Microsoft уже открыто.' };
+  msAuthInFlight = true;
+
+  try {
+    const authCode = await new Promise((resolve, reject) => {
+      let settled = false;
+      const done = (err, code) => {
+        if (settled) return;
+        settled = true;
+        if (authWin && !authWin.isDestroyed()) authWin.close();
+        if (err) reject(err);
+        else resolve(code);
+      };
+
+      const authWin = new BrowserWindow({
+        width: 520,
+        height: 670,
+        parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
+        modal: true,
+        autoHideMenuBar: true,
+        title: '🔒 https://login.live.com — Официальный вход Microsoft',
+        icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+        webPreferences: {
+          partition: 'persist:ms-auth-official',
+          nodeIntegration: false,
+          contextIsolation: true,
+          sandbox: true
+        }
+      });
+
+      const handleUrl = (targetUrl) => {
+        try {
+          const u = new URL(targetUrl);
+          if (authWin && !authWin.isDestroyed()) {
+            authWin.setTitle(`🔒 ${u.origin}${u.pathname} — Официальный вход Microsoft`);
+          }
+          if (targetUrl.startsWith(externalAuth.MS_REDIRECT_URI)) {
+            const code = u.searchParams.get('code');
+            const err = u.searchParams.get('error');
+            const errDesc = u.searchParams.get('error_description');
+            if (code) return done(null, code);
+            if (err) return done(new Error(errDesc || `Microsoft OAuth: ${err}`));
+          }
+        } catch {}
+      };
+
+      authWin.webContents.on('will-redirect', (_e, url) => handleUrl(url));
+      authWin.webContents.on('did-navigate', (_e, url) => handleUrl(url));
+      authWin.webContents.on('did-navigate-in-page', (_e, url) => handleUrl(url));
+      authWin.webContents.setWindowOpenHandler(({ url }) => {
+        if (/^https:\/\/(login\.live\.com|login\.microsoftonline\.com|account\.live\.com|signup\.live\.com)\//i.test(url)) {
+          authWin.loadURL(url);
+        }
+        return { action: 'deny' };
+      });
+      authWin.on('closed', () => done(new Error('CANCELED')));
+      authWin.loadURL(externalAuth.MICROSOFT_AUTH_URL);
+    });
+
+    const account = await externalAuth.exchangeMicrosoftCode(authCode);
+    const saved = auth.saveExternalAccount(account, remember !== false);
+    activeUser = saved.user;
+    const s = config.loadSettings();
+    s.username = saved.user.username;
+    config.saveSettings(s);
+    return {
+      ok: true,
+      user: saved.user,
+      uuid: saved.user.uuid,
+      accounts: auth.listAllAccounts()
+    };
+  } catch (err) {
+    if (err && err.message === 'CANCELED') {
+      return { ok: false, canceled: true, error: 'Вход через Microsoft отменён.' };
+    }
+    writeLauncherLog('MS_AUTH_ERR', err?.stack || String(err));
+    return { ok: false, error: err?.message || 'Ошибка входа через Microsoft.' };
+  } finally {
+    msAuthInFlight = false;
+  }
+});
+
+// Official Ely.by login via authserver.ely.by (with 2FA support & authlib-injector)
+ipcMain.handle('auth:elyLogin', async (_event, login, password, totp, remember) => {
+  try {
+    const res = await externalAuth.loginElyBy(login, password, totp);
+    if (!res.ok) return res;
+    const saved = auth.saveExternalAccount(res.account, remember !== false);
+    activeUser = saved.user;
+    const s = config.loadSettings();
+    s.username = saved.user.username;
+    config.saveSettings(s);
+    return {
+      ok: true,
+      user: saved.user,
+      uuid: saved.user.uuid,
+      accounts: auth.listAllAccounts()
+    };
+  } catch (err) {
+    writeLauncherLog('ELY_AUTH_ERR', err?.stack || String(err));
+    return { ok: false, error: err?.message || 'Не удалось подключиться к authserver.ely.by' };
+  }
+});
+
+ipcMain.handle('auth:listAccounts', () => auth.listAllAccounts());
+
+ipcMain.handle('auth:switchAccount', (_event, provider, identifier) => {
+  const res = auth.switchSavedAccount(provider, identifier);
+  if (res.ok && res.user) {
+    activeUser = res.user;
+    const s = config.loadSettings();
+    s.username = res.user.username;
+    config.saveSettings(s);
+    return {
+      ...res,
+      uuid: res.user.uuid || offlineUuid(res.user.username),
+      accounts: auth.listAllAccounts()
+    };
+  }
+  return res;
+});
+
+ipcMain.handle('auth:removeAccount', (_event, provider, uuid) => {
+  auth.removeExternalAccount(provider, uuid);
+  if (activeUser && activeUser.provider === provider && activeUser.uuid === uuid) {
+    activeUser = null;
+    auth.clearSession();
+  }
+  return { ok: true, accounts: auth.listAllAccounts(), loggedOut: !activeUser };
 });
 
 ipcMain.handle('auth:logout', () => {
@@ -212,6 +357,9 @@ ipcMain.handle('auth:logout', () => {
 
 ipcMain.handle('auth:changePassword', (_event, oldPassword, newPassword) => {
   if (!activeUser) return { ok: false, error: 'Вы не вошли в аккаунт!' };
+  if (activeUser.provider && activeUser.provider !== 'local') {
+    return { ok: false, error: 'Смена пароля доступна на официальном сайте провайдера.' };
+  }
   return auth.changePassword(activeUser.username, oldPassword, newPassword);
 });
 
@@ -231,7 +379,7 @@ ipcMain.handle('settings:save', (_event, nextSettings) => {
     javaInfo: findBestJava(saved.javaPath, verObj.javaMajor, config.RUNTIMES_DIR, false),
     wallpapers: getWallpaperUrls(saved),
     customAvatarUrl: getCustomAvatarUrl(saved),
-    uuid: offlineUuid(saved.username || 'NdzePlayer')
+    uuid: (activeUser && activeUser.uuid) || offlineUuid(saved.username || 'NdzePlayer')
   };
 });
 
@@ -347,7 +495,10 @@ ipcMain.handle('file:open', async (_event, filePath) => {
   return false;
 });
 
-const ALLOWED_EXTERNAL_HOSTS = new Set(['github.com', 'mc.ndze.com', 'ndze.com', 'discord.gg', 'discord.com']);
+const ALLOWED_EXTERNAL_HOSTS = new Set([
+  'github.com', 'mc.ndze.com', 'ndze.com', 'discord.gg', 'discord.com',
+  'ely.by', 'account.ely.by', 'account.microsoft.com', 'www.minecraft.net'
+]);
 ipcMain.handle('url:openExternal', async (_event, rawUrl) => {
   try {
     const u = new URL(String(rawUrl || ''));
@@ -517,11 +668,25 @@ ipcMain.handle('game:launch', async (_event, latestSettings) => {
 
   try {
     gameStartedAt = stats.recordLaunchStart(settings.selectedVersion);
+    let authContext = null;
+    if (activeUser.provider === 'microsoft' || activeUser.provider === 'elyby') {
+      authContext = auth.getExternalSecrets(activeUser.provider, activeUser.uuid);
+      if (!authContext) {
+        throw new Error('Токен сессии не найден — выполните повторный вход в аккаунт.');
+      }
+    }
     gameProcess = await prepareAndLaunch({
       appDataRoot: config.APP_DATA_ROOT,
       sharedDir: config.SHARED_DIR,
       runtimesDir: config.RUNTIMES_DIR,
       settings,
+      authContext,
+      onAuthRefresh: (refreshed) => {
+        try {
+          const saved = auth.saveExternalAccount(refreshed, true);
+          activeUser = saved.user;
+        } catch {}
+      },
       onProgress: (p) => sendToRenderer('game:progress', p),
       onLog: (line) => {
         writeLauncherLog('GAME', line);

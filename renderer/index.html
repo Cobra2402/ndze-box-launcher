@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data: https://mc-heads.net https://cdn.discordapp.com; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data: https://mc-heads.net https://cdn.discordapp.com https://skinsystem.ely.by; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none';" />
   <title>NDZE Launcher</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -18,7 +18,7 @@
       <div class="titlebar-left">
         <img src="../assets/icon.png" class="brand-icon-img" alt="NDZE" />
         <span class="brand-title">NDZE <span class="accent-text">LAUNCHER</span></span>
-        <span class="pill" id="appVersionPill">v2.9.1</span>
+        <span class="pill" id="appVersionPill">v3.0.0</span>
         <span class="status-capsule">
           <span id="engineStatusPill">Vulkan</span>
           <span class="cap-sep">•</span>
@@ -49,41 +49,98 @@
       </div>
 
       <div class="auth-card surface">
-        <div class="auth-tabs">
-          <button class="auth-tab active" id="authTabLogin" data-auth-mode="login">Вход</button>
-          <button class="auth-tab" id="authTabRegister" data-auth-mode="register">Регистрация</button>
+        <!-- 3 Official Auth Providers -->
+        <div class="provider-tabs" id="providerTabs">
+          <button type="button" class="prov-tab active" data-auth-prov="microsoft">Microsoft</button>
+          <button type="button" class="prov-tab" data-auth-prov="elyby">Ely.by</button>
+          <button type="button" class="prov-tab" data-auth-prov="local">NDZE</button>
         </div>
 
-        <form id="authForm" class="auth-form">
-          <div class="auth-field">
-            <label class="field-label" for="authUsername">Никнейм (3–16 символов)</label>
-            <input type="text" id="authUsername" class="input-field" maxlength="16" placeholder="Например: Cobra2402" autocomplete="off" required />
-            <div class="nick-status" id="authNickStatus"></div>
+        <!-- PROVIDER 1: OFFICIAL MICROSOFT OAUTH2 -->
+        <div class="auth-pane" id="authPaneMs">
+          <div class="auth-provider-box">
+            <div class="prov-badge ms">🔒 ОФИЦИАЛЬНЫЙ САЙТ • login.live.com</div>
+            <p class="prov-desc">
+              Откроется официальное окно входа <strong>Microsoft</strong>. Вы вводите данные напрямую на сайте Microsoft — лаунчер не видит пароль и получает только токен лицензии Minecraft Java Edition.
+            </p>
+            <label class="remember-row">
+              <input type="checkbox" id="msRemember" checked />
+              <span>Запомнить сессию (шифрование Windows DPAPI)</span>
+            </label>
+            <button type="button" class="btn-ms auth-submit" id="btnMsLogin">
+              <span class="ms-squares"><span></span><span></span><span></span><span></span></span>
+              <span id="btnMsLoginText">Войти через Microsoft</span>
+            </button>
           </div>
-
-          <div class="auth-field">
-            <label class="field-label" for="authPassword">Пароль</label>
-            <input type="password" id="authPassword" class="input-field" placeholder="Минимум 4 символа" required />
-          </div>
-
-          <div class="auth-field hidden" id="authConfirmWrap">
-            <label class="field-label" for="authPasswordConfirm">Повторите пароль</label>
-            <input type="password" id="authPasswordConfirm" class="input-field" placeholder="Введите пароль ещё раз" />
-          </div>
-
-          <label class="remember-row">
-            <input type="checkbox" id="authRemember" checked />
-            <span>Запомнить меня на этом ПК</span>
-          </label>
-
-          <div class="auth-error hidden" id="authError"></div>
-
-          <button type="submit" class="btn-play auth-submit" id="authSubmitBtn">Войти в лаунчер</button>
-
           <div class="auth-note">
-            🛡 Защита ников активна: если аккаунт уже зарегистрирован, создать копию или зайти без пароля нельзя.
+            ✔ Работает на лицензионных серверах (Hypixel, Realms, mc.ndze.com) с официальным скином и UUID.
+          </div>
+        </div>
+
+        <!-- PROVIDER 2: OFFICIAL ELY.BY (AUTHSERVER + AUTHLIB-INJECTOR) -->
+        <form id="elyAuthForm" class="auth-pane hidden">
+          <div class="prov-badge ely">✦ ОФИЦИАЛЬНЫЙ ELY.BY • authserver.ely.by</div>
+          <div class="auth-field">
+            <label class="field-label" for="elyLoginInput">Email или никнейм Ely.by</label>
+            <input type="text" id="elyLoginInput" class="input-field" placeholder="name@example.com или ник" autocomplete="off" required />
+          </div>
+          <div class="auth-field">
+            <label class="field-label" for="elyPasswordInput">Пароль от Ely.by</label>
+            <input type="password" id="elyPasswordInput" class="input-field" placeholder="Пароль аккаунта Ely.by" required />
+          </div>
+          <div class="auth-field hidden" id="elyTotpWrap">
+            <label class="field-label" for="elyTotpInput">Код 2FA (из приложения аутентификации)</label>
+            <input type="text" id="elyTotpInput" class="input-field" maxlength="8" placeholder="6-значный код" autocomplete="off" />
+          </div>
+          <label class="remember-row">
+            <input type="checkbox" id="elyRemember" checked />
+            <span>Запомнить токен (пароль НЕ сохраняется)</span>
+          </label>
+          <button type="submit" class="btn-ely auth-submit" id="btnElySubmit">Войти через Ely.by</button>
+          <button type="button" class="btn-secondary auth-submit" data-open-url="https://account.ely.by/register">Открыть официальный сайт account.ely.by ↗</button>
+          <div class="auth-note">
+            ✦ Автоматически подключает официальный <strong>authlib-injector (=ely.by)</strong> для скинов, плащей и серверов Ely.by.
           </div>
         </form>
+
+        <!-- PROVIDER 3: LOCAL NDZE ACCOUNT -->
+        <div class="auth-pane hidden" id="authPaneLocal">
+          <div class="auth-tabs">
+            <button type="button" class="auth-tab active" id="authTabLogin" data-auth-mode="login">Вход</button>
+            <button type="button" class="auth-tab" id="authTabRegister" data-auth-mode="register">Регистрация</button>
+          </div>
+
+          <form id="authForm" class="auth-form">
+            <div class="auth-field">
+              <label class="field-label" for="authUsername">Никнейм (3–16 символов)</label>
+              <input type="text" id="authUsername" class="input-field" maxlength="16" placeholder="Например: Cobra2402" autocomplete="off" required />
+              <div class="nick-status" id="authNickStatus"></div>
+            </div>
+
+            <div class="auth-field">
+              <label class="field-label" for="authPassword">Пароль</label>
+              <input type="password" id="authPassword" class="input-field" placeholder="Минимум 4 символа" required />
+            </div>
+
+            <div class="auth-field hidden" id="authConfirmWrap">
+              <label class="field-label" for="authPasswordConfirm">Повторите пароль</label>
+              <input type="password" id="authPasswordConfirm" class="input-field" placeholder="Введите пароль ещё раз" />
+            </div>
+
+            <label class="remember-row">
+              <input type="checkbox" id="authRemember" checked />
+              <span>Запомнить меня на этом ПК</span>
+            </label>
+
+            <button type="submit" class="btn-play auth-submit" id="authSubmitBtn">Войти в лаунчер</button>
+
+            <div class="auth-note">
+              🛡 Защита ников активна: если аккаунт уже зарегистрирован, создать копию или зайти без пароля нельзя.
+            </div>
+          </form>
+        </div>
+
+        <div class="auth-error hidden" id="authError"></div>
       </div>
     </div>
 
@@ -597,21 +654,46 @@
               </div>
             </div>
             <div class="card surface">
-              <h3>Данные аккаунта</h3>
-              <label class="field-label">Зарегистрированный ник (нельзя подменить)</label>
+              <div class="control-head" style="margin-bottom:0;">
+                <h3>Данные аккаунта</h3>
+                <span class="prov-badge ms" id="profileProviderPill">NDZE Локальный</span>
+              </div>
+              <label class="field-label">Активный никнейм</label>
               <div class="mono-box" id="profileUsernameDisplay">—</div>
 
-              <label class="field-label" style="margin-top: 6px;">Оффлайн UUID (mc.ndze.com)</label>
+              <label class="field-label" style="margin-top: 4px;" id="profileUuidLabel">UUID игрока</label>
               <div class="mono-box small" id="profileUuid">—</div>
 
               <div class="divider" style="margin: 6px 0;"></div>
-              <h3>Сменить пароль</h3>
-              <div class="inline-row">
-                <input type="password" id="oldPassInput" class="input-field" placeholder="Старый пароль" />
-                <input type="password" id="newPassInput" class="input-field" placeholder="Новый пароль" />
-                <button class="btn-secondary" id="btnChangePass">Сменить</button>
+
+              <div id="localPassChangeWrap">
+                <h3>Сменить пароль (NDZE)</h3>
+                <div class="inline-row" style="margin-top: 6px;">
+                  <input type="password" id="oldPassInput" class="input-field" placeholder="Старый пароль" />
+                  <input type="password" id="newPassInput" class="input-field" placeholder="Новый пароль" />
+                  <button class="btn-secondary" id="btnChangePass">Сменить</button>
+                </div>
+              </div>
+
+              <div id="externalAccountManageWrap" class="hidden">
+                <h3>Управление официальным аккаунтом</h3>
+                <div class="inline-row" style="margin-top: 6px;">
+                  <button class="btn-secondary" id="btnOpenProviderSite">Открыть официальный сайт ↗</button>
+                </div>
               </div>
             </div>
+          </div>
+
+          <!-- Saved Accounts Switcher (Microsoft / Ely.by / Local) -->
+          <div class="card surface">
+            <div class="control-head" style="margin-bottom:0;">
+              <h3>Аккаунты (Microsoft • Ely.by • NDZE)</h3>
+              <div class="inline-row">
+                <button class="mini-pill-btn ms-mini-btn" id="btnProfileAddMs">+ Microsoft</button>
+                <button class="mini-pill-btn ely-mini-btn" id="btnProfileAddEly">+ Ely.by</button>
+              </div>
+            </div>
+            <div class="accounts-list" id="accountsList"></div>
           </div>
 
           <div class="card surface">
@@ -683,7 +765,7 @@
 
             <div class="card surface">
               <h3>Обновление лаунчера</h3>
-              <div class="muted-small" id="updateSettingsStatus">Текущая: v2.9.1 • Проверка GitHub...</div>
+              <div class="muted-small" id="updateSettingsStatus">Текущая: v3.0.0 • Проверка GitHub...</div>
               <div class="inline-row">
                 <button class="btn-secondary" id="btnSettingsCheckUpdate">↻ Проверить</button>
                 <button class="btn-play compact hidden" id="btnSettingsInstallUpdate">⬇ Обновить</button>

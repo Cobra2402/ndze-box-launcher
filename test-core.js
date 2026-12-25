@@ -9,22 +9,52 @@ const { offlineUuid, buildLaunchArgs } = require('./core/gameRunner');
 const { DEFAULT_SETTINGS, SUPPORTED_VERSIONS } = require('./core/config');
 const { compareSemver, isTrustedDownloadUrl, sanitizeInstallerName, fetchDiscordInfo } = require('./core/updater');
 const auth = require('./core/auth');
+const externalAuth = require('./core/externalAuth');
 const { ensureNdzeServerPinned, readServersList } = require('./core/serversDat');
 const { ensureMinimalVisualsPack } = require('./core/visuals');
 const { isVulkanSupportedForVersion } = require('./core/modrinth');
 const { diagnosePc, cleanTempAndLogs } = require('./core/pcOptimizer');
 
 async function runTests() {
-  console.log('=== NDZE Launcher v2.9.1 Full Bugfix, Security & Core Self-Test ===');
+  console.log('=== NDZE Launcher v3.0.0 Full Microsoft, Ely.by, Security & Core Self-Test ===');
 
-  assert.strictEqual(compareSemver('2.9.1', '2.9.0'), 1);
-  assert.strictEqual(compareSemver('2.9.1', '2.9.1'), 0);
+  assert.strictEqual(compareSemver('3.0.0', '2.9.1'), 1);
+  assert.strictEqual(compareSemver('3.0.0', '3.0.0'), 0);
+  // Official Microsoft OAuth2 URL & Ely.by live server + authlib-injector verification
+  assert(externalAuth.MICROSOFT_AUTH_URL.startsWith('https://login.live.com/oauth20_authorize.srf?client_id=00000000402b5328'), 'Must use official Microsoft login.live.com OAuth2 URL');
+  const elyBad = await externalAuth.loginElyBy('ndze_nonexistent_check_999', 'wrongpass_123');
+  assert(!elyBad.ok && elyBad.error && elyBad.error.length > 5, 'Ely.by authserver should reject invalid credentials cleanly');
+  const authlibTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ndze-authlib-'));
+  try {
+    const inj = await externalAuth.ensureAuthlibInjector(authlibTmp);
+    assert(fs.existsSync(inj.jarPath) && fs.statSync(inj.jarPath).size > 100000, 'authlib-injector.jar must download & pass SHA-256');
+    assert(inj.prefetchedB64 && inj.prefetchedB64.length > 100, 'Ely.by authlib metadata must prefetch');
+    // Verify launch args for Microsoft (msa) and Ely.by (authlib-injector)
+    const dummyInstall = {
+      mcVersion: '1.21.4', fabricVersionId: 'fabric-loader-1.21.4', mainClass: 'KnotClient',
+      assetIndexId: '19', assetsDir: authlibTmp, nativesDir: authlibTmp, classpath: ['a.jar'],
+      authlibInjector: inj
+    };
+    const msArgs = buildLaunchArgs(DEFAULT_SETTINGS, dummyInstall, authlibTmp, {
+      provider: 'microsoft', username: 'RealMsPlayer', uuid: '11111111-2222-3333-4444-555555555555', accessToken: 'tok_ms_test'
+    });
+    assert(msArgs.args.includes('--userType') && msArgs.args.includes('msa') && msArgs.args.includes('tok_ms_test'), 'MS launch args must pass msa & accessToken');
+    const elyArgs = buildLaunchArgs(DEFAULT_SETTINGS, dummyInstall, authlibTmp, {
+      provider: 'elyby', username: 'RealElyPlayer', uuid: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', accessToken: 'tok_ely_test'
+    });
+    assert(elyArgs.args.some(a => a.startsWith('-javaagent:') && a.endsWith('=ely.by')), 'Ely.by launch args must include -javaagent:authlib-injector.jar=ely.by');
+    assert(elyArgs.args.some(a => a.startsWith('-Dauthlibinjector.yggdrasil.prefetched=')), 'Ely.by launch args must include prefetched metadata');
+    assert(elyArgs.args.includes('mojang') && elyArgs.args.includes('tok_ely_test'), 'Ely.by launch args must pass mojang userType & accessToken');
+    console.log('[PASS] Microsoft OAuth2 URL, Ely.by authserver, authlib-injector SHA-256 & launch args OK');
+  } finally {
+    fs.rmSync(authlibTmp, { recursive: true, force: true });
+  }
   // Live Discord invite metadata check
   const ds = await fetchDiscordInfo();
   assert(ds.inviteUrl === 'https://discord.gg/K8Dr95WcHp', 'Discord invite URL mismatch');
   console.log(`[PASS] Discord News Info OK: ${ds.guildName} (#${ds.channelName}) | Online=${ds.onlineCount}/${ds.memberCount}`);
   // Security: Updater URL allowlist & path traversal defense
-  assert.strictEqual(isTrustedDownloadUrl('https://github.com/Cobra2402/ndze-box-launcher/releases/download/v2.9.1/NDZE-Launcher-Setup-2.9.1.exe', true), true);
+  assert.strictEqual(isTrustedDownloadUrl('https://github.com/Cobra2402/ndze-box-launcher/releases/download/v3.0.0/NDZE-Launcher-Setup-3.0.0.exe', true), true);
   assert.strictEqual(isTrustedDownloadUrl('https://evil.com/virus.exe', true), false);
   assert.strictEqual(isTrustedDownloadUrl('http://github.com/Cobra2402/ndze-box-launcher/releases/download/v2.7.1/a.exe', true), false);
   assert.strictEqual(sanitizeInstallerName('../../evil.exe'), 'NDZE-Launcher-Update.exe');

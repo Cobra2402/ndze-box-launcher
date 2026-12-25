@@ -8,6 +8,7 @@ const { syncMods } = require('./modrinth');
 const { sanitizeVersion, ensureDirs } = require('./config');
 const { ensureNdzeServerPinned } = require('./serversDat');
 const { ensureMinimalVisualsPack, seedVulkanConfig } = require('./visuals');
+const { refreshMicrosoftAccount, validateOrRefreshElyBy, ensureAuthlibInjector } = require('./externalAuth');
 
 function offlineUuid(username) {
   const hash = crypto.createHash('md5').update(`OfflinePlayer:${username}`, 'utf8').digest();
@@ -70,19 +71,33 @@ function buildJvmPresetArgs(preset, ramMb) {
   ];
 }
 
-function buildLaunchArgs(settings, installInfo, gameDir) {
-  const username = (settings.username || 'NdzePlayer').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 16) || 'NdzePlayer';
-  const uuid = offlineUuid(username);
+function buildLaunchArgs(settings, installInfo, gameDir, authContext = null) {
+  const provider = authContext?.provider || 'local';
+  const username = authContext?.username
+    ? String(authContext.username).replace(/[^a-zA-Z0-9_]/g, '').slice(0, 16) || 'NdzePlayer'
+    : ((settings.username || 'NdzePlayer').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 16) || 'NdzePlayer');
+  const uuid = authContext?.uuid || offlineUuid(username);
+  const accessToken = authContext?.accessToken || '0';
+  const userType = provider === 'microsoft' ? 'msa' : (provider === 'elyby' ? 'mojang' : 'legacy');
   const ramMb = Math.max(1536, Math.min(16384, Number(settings.ramMb) || 3072));
 
   const fabricJvm = Array.isArray(installInfo.fabricJvmArgs) ? installInfo.fabricJvmArgs : [];
+  const authlibJvm = [];
+  if (provider === 'elyby' && installInfo.authlibInjector?.jarPath) {
+    authlibJvm.push(`-javaagent:${installInfo.authlibInjector.jarPath}=ely.by`);
+    if (installInfo.authlibInjector.prefetchedB64) {
+      authlibJvm.push(`-Dauthlibinjector.yggdrasil.prefetched=${installInfo.authlibInjector.prefetchedB64}`);
+    }
+  }
+
   const jvmArgs = [
     ...buildJvmPresetArgs(settings.jvmPreset, ramMb),
+    ...authlibJvm,
     ...fabricJvm,
     '-Dfile.encoding=UTF-8',
     `-Djava.library.path=${installInfo.nativesDir}`,
     '-Dminecraft.launcher.brand=NDZELauncher',
-    '-Dminecraft.launcher.version=2.9.1',
+    '-Dminecraft.launcher.version=3.0.0',
     '-cp',
     installInfo.classpath.join(path.delimiter),
     installInfo.mainClass
@@ -95,8 +110,8 @@ function buildLaunchArgs(settings, installInfo, gameDir) {
     '--assetsDir', installInfo.assetsDir,
     '--assetIndex', installInfo.assetIndexId,
     '--uuid', uuid,
-    '--accessToken', '0',
-    '--userType', 'legacy',
+    '--accessToken', accessToken,
+    '--userType', userType,
     '--versionType', 'NDZE Vulkan',
     '--width', String(settings.resolutionWidth || 1280),
     '--height', String(settings.resolutionHeight || 720)
@@ -113,10 +128,27 @@ function buildLaunchArgs(settings, installInfo, gameDir) {
   return { username, uuid, args: [...jvmArgs, ...gameArgs] };
 }
 
-async function prepareAndLaunch({ appDataRoot, sharedDir, runtimesDir, settings, onProgress, onLog, onExit }) {
+async function prepareAndLaunch({ appDataRoot, sharedDir, runtimesDir, settings, authContext, onAuthRefresh, onProgress, onLog, onExit }) {
   const mcVersion = sanitizeVersion(settings.selectedVersion);
   const gameDir = ensureDirs(mcVersion);
   seedFastOptionsIfMissing(gameDir);
+
+  // Refresh official Microsoft / Ely.by session tokens before launching Minecraft
+  let liveAuth = authContext ? { ...authContext } : null;
+  if (liveAuth && liveAuth.provider === 'microsoft') {
+    if (!liveAuth.accessToken || Date.now() >= (Number(liveAuth.expiresAt) || 0)) {
+      if (onProgress) onProgress({ stage: 'Обновление токена Microsoft...', percent: 1, detail: 'Xbox Live / Minecraft Services' });
+      if (onLog) onLog('[Auth] Обновление официальной сессии Microsoft...');
+      liveAuth = await refreshMicrosoftAccount(liveAuth.refreshToken);
+      if (onAuthRefresh) onAuthRefresh(liveAuth);
+      if (onLog) onLog(`[Auth] Лицензия Microsoft подтверждена: ${liveAuth.username}`);
+    }
+  } else if (liveAuth && liveAuth.provider === 'elyby') {
+    if (onProgress) onProgress({ stage: 'Проверка сессии Ely.by...', percent: 1, detail: 'authserver.ely.by' });
+    liveAuth = await validateOrRefreshElyBy(liveAuth);
+    if (onAuthRefresh) onAuthRefresh(liveAuth);
+    if (onLog) onLog(`[Auth] Сессия Ely.by подтверждена: ${liveAuth.username}`);
+  }
   try {
     const pin = ensureNdzeServerPinned(gameDir, settings.serverHost || 'mc.ndze.com', settings.serverPort || 25565);
     if (onLog) onLog(`[Launcher] Сервер mc.ndze.com закреплён в «Сетевой игре» (иконка: ${pin.hasIcon ? 'да' : 'нет'})`);
@@ -139,6 +171,13 @@ async function prepareAndLaunch({ appDataRoot, sharedDir, runtimesDir, settings,
   if (onLog) onLog(`[Launcher] Версия: ${mcVersion} Fabric | Java ${javaInfo.version} (${javaInfo.path})`);
 
   const installInfo = await ensureMinecraftAndFabric(sharedDir, mcVersion, onProgress);
+
+  // Download & attach official authlib-injector.jar when launching with Ely.by account
+  if (liveAuth && liveAuth.provider === 'elyby') {
+    installInfo.authlibInjector = await ensureAuthlibInjector(sharedDir, onProgress, onLog);
+    if (onLog) onLog('[Ely.by] Подключён authlib-injector (=ely.by) для официальной авторизации и скинов.');
+  }
+
   const modRes = await syncMods(
     appDataRoot,
     gameDir,
@@ -159,10 +198,11 @@ async function prepareAndLaunch({ appDataRoot, sharedDir, runtimesDir, settings,
     onProgress({ stage: `Запуск Minecraft ${mcVersion}...`, percent: 100, detail: 'Открытие окна игры' });
   }
 
-  const { username, args } = buildLaunchArgs(settings, installInfo, gameDir);
+  const { username, args } = buildLaunchArgs(settings, installInfo, gameDir, liveAuth);
   const execBin = toJavaw(javaInfo.path);
+  const provLabel = liveAuth?.provider === 'microsoft' ? 'Microsoft (Лицензия)' : (liveAuth?.provider === 'elyby' ? 'Ely.by (authlib-injector)' : 'NDZE Локальный');
   if (onLog) {
-    onLog(`[Launcher] Игрок: ${username} | Сервер: ${settings.autoConnect !== false ? `${settings.serverHost || 'mc.ndze.com'}:${settings.serverPort || 25565}` : 'меню'}`);
+    onLog(`[Launcher] Игрок: ${username} [${provLabel}] | Сервер: ${settings.autoConnect !== false ? `${settings.serverHost || 'mc.ndze.com'}:${settings.serverPort || 25565}` : 'меню'}`);
   }
 
   const child = spawn(execBin, args, {

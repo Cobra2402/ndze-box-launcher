@@ -3,6 +3,7 @@ const state = {
   sys: null,
   javaInfo: null,
   user: null,
+  accounts: [],
   playerStats: null,
   screenshots: [],
   wallpapers: {},
@@ -10,9 +11,10 @@ const state = {
   supportedVersions: [],
   curatedMods: [],
   uuid: '',
-  appVersion: '2.9.1',
+  appVersion: '3.0.0',
   pcDiag: null,
   discordInfo: null,
+  authProvider: 'microsoft',
   authMode: 'login',
   pendingUpdate: null,
   isLaunching: false,
@@ -155,6 +157,19 @@ function applyAllCustomizations() {
 }
 
 // ==================== AUTH SCREEN ====================
+function setAuthProvider(prov) {
+  state.authProvider = prov;
+  document.querySelectorAll('[data-auth-prov]').forEach(b => b.classList.toggle('active', b.dataset.authProv === prov));
+  const pMs = $('authPaneMs');
+  const pEly = $('elyAuthForm');
+  const pLoc = $('authPaneLocal');
+  if (pMs) pMs.classList.toggle('hidden', prov !== 'microsoft');
+  if (pEly) pEly.classList.toggle('hidden', prov !== 'elyby');
+  if (pLoc) pLoc.classList.toggle('hidden', prov !== 'local');
+  const errEl = $('authError');
+  if (errEl) errEl.classList.add('hidden');
+}
+
 function setAuthMode(mode) {
   state.authMode = mode;
   $('authTabLogin').classList.toggle('active', mode === 'login');
@@ -197,7 +212,7 @@ function updateNickAvailabilityHint() {
   }, 160);
 }
 
-function showAuthView(registeredCount = 0) {
+function showAuthView(registeredCount = 0, preferredProvider = null) {
   document.body.classList.add('auth-active');
   $('authScreen').classList.remove('hidden');
   $('mainLayout').classList.add('hidden');
@@ -207,6 +222,7 @@ function showAuthView(registeredCount = 0) {
   if (wpUrl) $('wallpaperLayer').style.backgroundImage = `url("${wpUrl}")`;
   $('wallpaperDim').style.background = 'rgba(7, 9, 16, 0.56)';
   setAuthMode(registeredCount === 0 ? 'register' : 'login');
+  setAuthProvider(preferredProvider || 'microsoft');
 }
 
 function showMainView() {
@@ -669,6 +685,100 @@ function renderMods() {
   $('heroModsStat').textContent = String(activeCount);
 }
 
+function renderAccountsList() {
+  const wrap = $('accountsList');
+  const pill = $('profileProviderPill');
+  const localWrap = $('localPassChangeWrap');
+  const extWrap = $('externalAccountManageWrap');
+  const provBtn = $('btnOpenProviderSite');
+  const uuidLbl = $('profileUuidLabel');
+
+  const prov = (state.user && state.user.provider) || 'local';
+  if (pill) {
+    pill.className = `prov-badge ${prov === 'microsoft' ? 'ms' : (prov === 'elyby' ? 'ely' : 'local')}`;
+    pill.textContent = prov === 'microsoft' ? '🪟 Лицензия Microsoft' : (prov === 'elyby' ? '✦ Ely.by (authlib-injector)' : '🛡 NDZE Локальный');
+  }
+  if (uuidLbl) {
+    uuidLbl.textContent = prov === 'microsoft' ? 'Официальный UUID (Mojang/Microsoft)' : (prov === 'elyby' ? 'Официальный UUID (Ely.by)' : 'Оффлайн UUID (mc.ndze.com)');
+  }
+  if (localWrap) localWrap.classList.toggle('hidden', prov !== 'local');
+  if (extWrap) extWrap.classList.toggle('hidden', prov === 'local');
+  if (provBtn) {
+    provBtn.textContent = prov === 'microsoft' ? 'Открыть account.microsoft.com ↗' : 'Открыть account.ely.by ↗';
+    provBtn.dataset.providerUrl = prov === 'microsoft' ? 'https://account.microsoft.com' : 'https://account.ely.by/skins';
+  }
+
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  const list = state.accounts || [];
+  if (list.length === 0) {
+    wrap.innerHTML = '<div class="muted-small">Нет сохранённых аккаунтов</div>';
+    return;
+  }
+
+  for (const acc of list) {
+    const isActive = state.user && state.user.username === acc.username && (state.user.provider || 'local') === (acc.provider || 'local');
+    const provText = acc.provider === 'microsoft' ? 'Microsoft Лицензия' : (acc.provider === 'elyby' ? 'Ely.by' : 'NDZE Локальный');
+    const item = document.createElement('div');
+    item.className = `acc-item ${isActive ? 'active' : ''}`;
+    item.innerHTML = `
+      <div class="acc-item-left">
+        <div>
+          <div class="acc-item-name">${escapeHtml(acc.username)}</div>
+          <div class="acc-item-prov">${escapeHtml(provText)}</div>
+        </div>
+      </div>
+      <div class="acc-item-actions"></div>
+    `;
+    const acts = item.querySelector('.acc-item-actions');
+    if (isActive) {
+      const tag = document.createElement('span');
+      tag.className = 'mini-chip';
+      tag.style.padding = '3px 7px';
+      tag.textContent = 'Активен';
+      acts.appendChild(tag);
+    } else if (acc.provider === 'microsoft' || acc.provider === 'elyby') {
+      const sw = document.createElement('button');
+      sw.className = 'mini-pill-btn';
+      sw.textContent = 'Выбрать';
+      sw.addEventListener('click', async () => {
+        const res = await window.boxLauncher.switchAccount(acc.provider, acc.uuid || acc.username);
+        if (res.ok && res.user) {
+          state.user = res.user;
+          state.uuid = res.uuid;
+          state.accounts = res.accounts || state.accounts;
+          state.settings.username = res.user.username;
+          renderAllFields();
+          showToast(`Переключено на ${res.user.username} (${provText})`);
+        } else {
+          showToast(`Ошибка: ${res.error}`);
+        }
+      });
+      acts.appendChild(sw);
+    }
+
+    if (acc.provider === 'microsoft' || acc.provider === 'elyby') {
+      const del = document.createElement('button');
+      del.className = 'mini-pill-btn';
+      del.title = 'Удалить аккаунт';
+      del.textContent = '✕';
+      del.addEventListener('click', async () => {
+        const res = await window.boxLauncher.removeAccount(acc.provider, acc.uuid);
+        state.accounts = res.accounts || [];
+        if (res.loggedOut) {
+          state.user = null;
+          showAuthView(state.accounts.length, acc.provider);
+        } else {
+          renderAccountsList();
+        }
+        showToast('Аккаунт удалён');
+      });
+      acts.appendChild(del);
+    }
+    wrap.appendChild(item);
+  }
+}
+
 function renderAllFields() {
   const s = state.settings;
   const activeNick = (state.user && state.user.username) || s.username;
@@ -703,6 +813,7 @@ function renderAllFields() {
 
   applyAllCustomizations();
   updateAvatars(activeNick);
+  renderAccountsList();
   renderPlayerStats();
   renderScreenshots();
   renderVersions();
@@ -784,10 +895,96 @@ function bindEvents() {
   $('btnMinimize').addEventListener('click', () => window.boxLauncher.minimize());
   $('btnClose').addEventListener('click', () => window.boxLauncher.close());
 
-  // Auth events
+  // Auth events (Microsoft, Ely.by, Local NDZE)
+  document.querySelectorAll('[data-auth-prov]').forEach(btn => {
+    btn.addEventListener('click', () => setAuthProvider(btn.dataset.authProv));
+  });
   $('authTabLogin').addEventListener('click', () => setAuthMode('login'));
   $('authTabRegister').addEventListener('click', () => setAuthMode('register'));
   $('authUsername').addEventListener('input', updateNickAvailabilityHint);
+
+  const runMicrosoftLogin = async (remember = true) => {
+    const errEl = $('authError');
+    if (errEl) errEl.classList.add('hidden');
+    const msBtn = $('btnMsLogin');
+    const msText = $('btnMsLoginText');
+    if (msBtn) msBtn.disabled = true;
+    if (msText) msText.textContent = 'Ожидание входа на login.live.com...';
+    const res = await window.boxLauncher.microsoftLogin(remember);
+    if (msBtn) msBtn.disabled = false;
+    if (msText) msText.textContent = 'Войти через Microsoft';
+    if (!res.ok) {
+      if (!res.canceled) {
+        if (errEl && !$('authScreen').classList.contains('hidden')) {
+          errEl.textContent = res.error;
+          errEl.classList.remove('hidden');
+        } else {
+          showToast(`Ошибка Microsoft: ${res.error}`);
+        }
+      }
+      return;
+    }
+    state.user = res.user;
+    state.uuid = res.uuid;
+    state.accounts = res.accounts || state.accounts;
+    state.settings.username = res.user.username;
+    appendLog(`[Auth] Официальный вход Microsoft выполнен: ${res.user.username} (${res.uuid})`);
+    showToast(`✔ Лицензия Microsoft: ${res.user.username}`);
+    showMainView();
+  };
+
+  const msBtn = $('btnMsLogin');
+  if (msBtn) msBtn.addEventListener('click', () => runMicrosoftLogin($('msRemember')?.checked !== false));
+
+  const elyForm = $('elyAuthForm');
+  if (elyForm) {
+    elyForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const login = $('elyLoginInput').value.trim();
+      const pass = $('elyPasswordInput').value;
+      const totp = $('elyTotpInput').value.trim();
+      const remember = $('elyRemember')?.checked !== false;
+      const errEl = $('authError');
+      errEl.classList.add('hidden');
+      const btn = $('btnElySubmit');
+      btn.disabled = true;
+      btn.textContent = 'Подключение к authserver.ely.by...';
+      const res = await window.boxLauncher.elyLogin(login, pass, totp, remember);
+      btn.disabled = false;
+      btn.textContent = 'Войти через Ely.by';
+      if (!res.ok) {
+        if (res.needs2fa) {
+          $('elyTotpWrap').classList.remove('hidden');
+          $('elyTotpInput').focus();
+        }
+        errEl.textContent = res.error;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      $('elyPasswordInput').value = '';
+      $('elyTotpInput').value = '';
+      $('elyTotpWrap').classList.add('hidden');
+      state.user = res.user;
+      state.uuid = res.uuid;
+      state.accounts = res.accounts || state.accounts;
+      state.settings.username = res.user.username;
+      appendLog(`[Auth] Официальный вход Ely.by выполнен: ${res.user.username} (${res.uuid})`);
+      showToast(`✦ Ely.by вход: ${res.user.username}`);
+      showMainView();
+    });
+  }
+
+  const addMsBtn = $('btnProfileAddMs');
+  if (addMsBtn) addMsBtn.addEventListener('click', () => runMicrosoftLogin(true));
+  const addElyBtn = $('btnProfileAddEly');
+  if (addElyBtn) addElyBtn.addEventListener('click', () => showAuthView(1, 'elyby'));
+  const openProvSite = $('btnOpenProviderSite');
+  if (openProvSite) {
+    openProvSite.addEventListener('click', () => {
+      const url = openProvSite.dataset.providerUrl || 'https://account.ely.by/skins';
+      window.boxLauncher.openExternal(url);
+    });
+  }
 
   document.querySelectorAll('.wp-dot').forEach(btn => {
     btn.addEventListener('click', async () => {
@@ -823,6 +1020,7 @@ function bindEvents() {
       }
       state.user = res.user;
       state.uuid = res.uuid;
+      state.accounts = res.accounts || state.accounts;
       state.settings.username = res.user.username;
       appendLog(`[Auth] Аккаунт "${res.user.username}" успешно зарегистрирован!`);
       showToast(`Добро пожаловать, ${res.user.username}!`);
@@ -836,6 +1034,7 @@ function bindEvents() {
       }
       state.user = res.user;
       state.uuid = res.uuid;
+      state.accounts = res.accounts || state.accounts;
       state.settings.username = res.user.username;
       appendLog(`[Auth] Вход выполнен: ${res.user.username}`);
       showToast(`С возвращением, ${res.user.username}!`);
@@ -1212,6 +1411,7 @@ async function bootstrap() {
   state.sys = data.sys;
   state.javaInfo = data.javaInfo;
   state.user = data.user;
+  state.accounts = data.accounts || [];
   state.playerStats = data.playerStats || null;
   state.screenshots = data.screenshots || [];
   state.wallpapers = data.wallpapers || {};
@@ -1219,7 +1419,7 @@ async function bootstrap() {
   state.supportedVersions = data.supportedVersions || [];
   state.curatedMods = data.curatedMods || [];
   state.uuid = data.uuid;
-  state.appVersion = data.appVersion || '2.9.1';
+  state.appVersion = data.appVersion || '3.0.0';
   state.isLaunching = data.isLaunching;
   state.gameRunning = data.gameRunning;
 

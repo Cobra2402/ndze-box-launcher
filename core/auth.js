@@ -4,10 +4,23 @@ const crypto = require('crypto');
 const { APP_DATA_ROOT } = require('./config');
 
 const ACCOUNTS_PATH = path.join(APP_DATA_ROOT, 'accounts.json');
+const EXT_ACCOUNTS_PATH = path.join(APP_DATA_ROOT, 'external-accounts.json');
 const SESSION_PATH = path.join(APP_DATA_ROOT, 'session.json');
 
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,16}$/;
 const MAX_PASSWORD_LEN = 128;
+
+// Optional OS-level DPAPI cipher hooks injected from Electron main (safeStorage)
+let cipherHooks = {
+  encrypt: (plain) => Buffer.from(String(plain || ''), 'utf8').toString('base64'),
+  decrypt: (enc) => Buffer.from(String(enc || ''), 'base64').toString('utf8')
+};
+
+function configureTokenCipher(encryptFn, decryptFn) {
+  if (typeof encryptFn === 'function' && typeof decryptFn === 'function') {
+    cipherHooks = { encrypt: encryptFn, decrypt: decryptFn };
+  }
+}
 
 // In-memory brute-force protection: max 5 failed logins per account within 60s -> 30s lock
 const failedLoginMap = new Map();
@@ -48,6 +61,22 @@ function writeAccounts(accounts) {
   writeJsonAtomic(ACCOUNTS_PATH, { accounts });
 }
 
+function readExternalAccountsRaw() {
+  ensureStore();
+  try {
+    if (!fs.existsSync(EXT_ACCOUNTS_PATH)) return [];
+    const parsed = JSON.parse(fs.readFileSync(EXT_ACCOUNTS_PATH, 'utf8'));
+    return Array.isArray(parsed.accounts) ? parsed.accounts : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeExternalAccountsRaw(list) {
+  ensureStore();
+  writeJsonAtomic(EXT_ACCOUNTS_PATH, { accounts: list });
+}
+
 function hashPassword(password, salt) {
   return crypto.scryptSync(String(password), salt, 64).toString('hex');
 }
@@ -60,17 +89,16 @@ function verifyPassword(password, salt, expectedHash) {
   return crypto.timingSafeEqual(actual, expected);
 }
 
-function signSessionToken(account, token) {
-  // Cryptographically binds session.json to the account's passwordHash + token so editing session.json cannot hijack an account
+function signSessionToken(secretKey, identityKey, token) {
   return crypto
-    .createHmac('sha256', String(account.passwordHash))
-    .update(`${account.usernameLower}:${token}`)
+    .createHmac('sha256', String(secretKey))
+    .update(`${identityKey}:${token}`)
     .digest('hex');
 }
 
-function verifySessionSignature(account, token, signature) {
+function verifySessionSignature(secretKey, identityKey, token, signature) {
   if (!token || !signature || typeof token !== 'string' || typeof signature !== 'string') return false;
-  const expected = Buffer.from(signSessionToken(account, token), 'hex');
+  const expected = Buffer.from(signSessionToken(secretKey, identityKey, token), 'hex');
   let actual;
   try { actual = Buffer.from(signature, 'hex'); } catch { return false; }
   if (actual.length === 0 || actual.length !== expected.length) return false;
@@ -84,6 +112,16 @@ function normalizeNick(username) {
 function findAccount(accounts, username) {
   const norm = normalizeNick(username);
   return accounts.find(a => a.usernameLower === norm) || null;
+}
+
+function toPublicUser(acc, provider = 'local') {
+  return {
+    username: acc.username,
+    uuid: acc.uuid || '',
+    provider,
+    createdAt: acc.createdAt || acc.updatedAt || new Date().toISOString(),
+    role: acc.role || (provider === 'microsoft' ? 'Лицензия MS' : (provider === 'elyby' ? 'Ely.by' : 'Игрок'))
+  };
 }
 
 function checkRateLimit(normNick) {
@@ -137,17 +175,21 @@ function checkUsernameAvailability(username) {
   return { available: true, exists: false };
 }
 
-function saveSession(account, remember = true) {
+function saveSession(account, remember = true, provider = 'local') {
   ensureStore();
   if (!remember) {
     try { if (fs.existsSync(SESSION_PATH)) fs.unlinkSync(SESSION_PATH); } catch {}
     return;
   }
   const token = crypto.randomBytes(24).toString('hex');
-  const signature = signSessionToken(account, token);
+  const identityKey = provider === 'local' ? account.usernameLower : `${provider}:${account.uuid}`;
+  const secretKey = provider === 'local' ? account.passwordHash : account.sessionSecret;
+  const signature = signSessionToken(secretKey, identityKey, token);
   writeJsonAtomic(SESSION_PATH, {
+    provider,
     username: account.username,
-    usernameLower: account.usernameLower,
+    usernameLower: normalizeNick(account.username),
+    uuid: account.uuid || '',
     token,
     signature,
     loggedInAt: new Date().toISOString()
@@ -163,25 +205,113 @@ function getCurrentSession() {
   try {
     if (!fs.existsSync(SESSION_PATH)) return null;
     const sess = JSON.parse(fs.readFileSync(SESSION_PATH, 'utf8'));
-    if (!sess || !sess.usernameLower || !sess.token || !sess.signature) return null;
-    const accounts = readAccounts();
-    const acc = accounts.find(a => a.usernameLower === sess.usernameLower);
-    if (!acc) return null;
-    // Reject forged/tampered session files
-    if (!verifySessionSignature(acc, sess.token, sess.signature)) {
-      clearSession();
-      return null;
+    if (!sess || !sess.token || !sess.signature) return null;
+    const provider = sess.provider || 'local';
+
+    if (provider === 'local') {
+      if (!sess.usernameLower) return null;
+      const accounts = readAccounts();
+      const acc = accounts.find(a => a.usernameLower === sess.usernameLower);
+      if (!acc) return null;
+      if (!verifySessionSignature(acc.passwordHash, acc.usernameLower, sess.token, sess.signature)) {
+        clearSession();
+        return null;
+      }
+      return toPublicUser(acc, 'local');
     }
+
+    if (provider === 'microsoft' || provider === 'elyby') {
+      const ext = readExternalAccountsRaw();
+      const acc = ext.find(a => a.provider === provider && a.uuid === sess.uuid);
+      if (!acc || !acc.sessionSecret) return null;
+      if (!verifySessionSignature(acc.sessionSecret, `${provider}:${acc.uuid}`, sess.token, sess.signature)) {
+        clearSession();
+        return null;
+      }
+      return toPublicUser(acc, provider);
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+// ==================== EXTERNAL ACCOUNTS (MICROSOFT & ELY.BY) ====================
+function saveExternalAccount(accountData, remember = true) {
+  const list = readExternalAccountsRaw();
+  const sessionSecret = crypto.randomBytes(32).toString('hex');
+  const stored = {
+    provider: accountData.provider,
+    username: accountData.username,
+    usernameLower: normalizeNick(accountData.username),
+    uuid: accountData.uuid,
+    role: accountData.role || (accountData.provider === 'microsoft' ? 'Лицензия MS' : 'Ely.by'),
+    accessTokenEnc: cipherHooks.encrypt(accountData.accessToken || ''),
+    refreshTokenEnc: accountData.refreshToken ? cipherHooks.encrypt(accountData.refreshToken) : '',
+    clientTokenEnc: accountData.clientToken ? cipherHooks.encrypt(accountData.clientToken) : '',
+    expiresAt: Number(accountData.expiresAt) || 0,
+    sessionSecret,
+    updatedAt: new Date().toISOString()
+  };
+
+  const idx = list.findIndex(a => a.provider === stored.provider && a.uuid === stored.uuid);
+  if (idx >= 0) list[idx] = stored;
+  else list.push(stored);
+  writeExternalAccountsRaw(list);
+  saveSession(stored, remember, stored.provider);
+
+  return {
+    ok: true,
+    user: toPublicUser(stored, stored.provider)
+  };
+}
+
+function getExternalSecrets(provider, uuid) {
+  const list = readExternalAccountsRaw();
+  const acc = list.find(a => a.provider === provider && a.uuid === uuid);
+  if (!acc) return null;
+  try {
     return {
+      provider: acc.provider,
       username: acc.username,
-      createdAt: acc.createdAt,
-      role: acc.role || 'Игрок'
+      uuid: acc.uuid,
+      role: acc.role,
+      accessToken: acc.accessTokenEnc ? cipherHooks.decrypt(acc.accessTokenEnc) : '',
+      refreshToken: acc.refreshTokenEnc ? cipherHooks.decrypt(acc.refreshTokenEnc) : '',
+      clientToken: acc.clientTokenEnc ? cipherHooks.decrypt(acc.clientTokenEnc) : '',
+      expiresAt: Number(acc.expiresAt) || 0
     };
   } catch {
     return null;
   }
 }
 
+function listAllAccounts() {
+  const locals = readAccounts().map(a => toPublicUser(a, 'local'));
+  const externals = readExternalAccountsRaw().map(a => toPublicUser(a, a.provider));
+  return [...externals, ...locals];
+}
+
+function switchSavedAccount(provider, identifier) {
+  if (provider === 'microsoft' || provider === 'elyby') {
+    const ext = readExternalAccountsRaw();
+    const acc = ext.find(a => a.provider === provider && (a.uuid === identifier || a.usernameLower === normalizeNick(identifier)));
+    if (!acc) return { ok: false, error: 'Сохранённый аккаунт не найден.' };
+    saveSession(acc, true, provider);
+    return { ok: true, user: toPublicUser(acc, provider) };
+  }
+  return { ok: false, error: 'Для локального аккаунта NDZE войдите с паролем.' };
+}
+
+function removeExternalAccount(provider, uuid) {
+  const ext = readExternalAccountsRaw();
+  const filtered = ext.filter(a => !(a.provider === provider && a.uuid === uuid));
+  writeExternalAccountsRaw(filtered);
+  return { ok: true };
+}
+
+// ==================== LOCAL NDZE ACCOUNTS ====================
 function registerAccount(username, password, remember = true) {
   const trimmed = String(username || '').trim();
   if (!USERNAME_REGEX.test(trimmed)) {
@@ -214,15 +344,11 @@ function registerAccount(username, password, remember = true) {
 
   accounts.push(account);
   writeAccounts(accounts);
-  saveSession(account, remember);
+  saveSession(account, remember, 'local');
 
   return {
     ok: true,
-    user: {
-      username: account.username,
-      createdAt: account.createdAt,
-      role: account.role
-    }
+    user: toPublicUser(account, 'local')
   };
 }
 
@@ -254,14 +380,10 @@ function loginAccount(username, password, remember = true) {
   }
 
   clearFailedLogin(norm);
-  saveSession(account, remember);
+  saveSession(account, remember, 'local');
   return {
     ok: true,
-    user: {
-      username: account.username,
-      createdAt: account.createdAt,
-      role: account.role || 'Игрок'
-    }
+    user: toPublicUser(account, 'local')
   };
 }
 
@@ -279,18 +401,23 @@ function changePassword(username, oldPassword, newPassword) {
   account.salt = salt;
   account.passwordHash = hashPassword(newPassword, salt);
   writeAccounts(accounts);
-  // Rotate active session signature so old leaked session tokens become invalid immediately
-  if (fs.existsSync(SESSION_PATH)) saveSession(account, true);
+  if (fs.existsSync(SESSION_PATH)) saveSession(account, true, 'local');
   return { ok: true };
 }
 
 function listRegisteredCount() {
-  return readAccounts().length;
+  return readAccounts().length + readExternalAccountsRaw().length;
 }
 
 module.exports = {
+  configureTokenCipher,
   checkUsernameAvailability,
   getCurrentSession,
+  saveExternalAccount,
+  getExternalSecrets,
+  listAllAccounts,
+  switchSavedAccount,
+  removeExternalAccount,
   registerAccount,
   loginAccount,
   clearSession,

@@ -27,10 +27,15 @@ contextBridge.exposeInMainWorld('boxLauncher', {
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   downloadUpdate: (url, name) => ipcRenderer.invoke('update:downloadAndInstall', url, name),
 
-  // Auth
+  // Auth (Microsoft, Ely.by & Local NDZE)
   checkNick: (username) => ipcRenderer.invoke('auth:checkNick', username),
   register: (username, password, remember) => ipcRenderer.invoke('auth:register', username, password, remember),
   login: (username, password, remember) => ipcRenderer.invoke('auth:login', username, password, remember),
+  microsoftLogin: (remember) => ipcRenderer.invoke('auth:microsoftLogin', remember),
+  elyLogin: (login, password, totp, remember) => ipcRenderer.invoke('auth:elyLogin', login, password, totp, remember),
+  listAccounts: () => ipcRenderer.invoke('auth:listAccounts'),
+  switchAccount: (provider, identifier) => ipcRenderer.invoke('auth:switchAccount', provider, identifier),
+  removeAccount: (provider, uuid) => ipcRenderer.invoke('auth:removeAccount', provider, uuid),
   logout: () => ipcRenderer.invoke('auth:logout'),
   changePassword: (oldPass, newPass) => ipcRenderer.invoke('auth:changePassword', oldPass, newPass),
 
